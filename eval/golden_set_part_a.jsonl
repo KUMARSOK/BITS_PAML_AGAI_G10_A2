@@ -1,0 +1,3 @@
+{"id": "q_text_01", "split": "dev", "modality": "text", "question": "What is the maximum allowed P95 end-to-end latency for Part A?", "source_doc": "architecture_overview.md", "expected_keywords": ["90"]}
+{"id": "q_table_01", "split": "dev", "modality": "table", "question": "Which retrieval configuration uses 512 tokens and BGE embeddings?", "source_doc": "benchmark_tables.md", "expected_keywords": ["512", "BGE"]}
+{"id": "q_image_01", "split": "test", "modality": "image", "question": "What components appear in the HLD architecture diagram between Input Guardrail and Answer?", "source_doc": "architecture_overview.md", "expected_keywords": ["Hybrid", "Citation"]}

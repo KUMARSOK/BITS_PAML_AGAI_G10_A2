@@ -1,0 +1,35 @@
+# Metadata Ontology for Multimodal Corpus (Task A5 / Member 1 & Member 3)
+version: "1.0"
+
+fields:
+  doc_type:
+    - pdf
+    - pptx
+    - report
+    - slide_deck
+    - manual
+    - datasheet
+  modality:
+    - text
+    - table
+    - image
+  sensitivity:
+    - public
+    - internal_sanitized
+    - restricted
+  topic:
+    - architecture
+    - financials
+    - operations
+    - governance
+    - benchmarking
+    - general
+
+required_metadata_keys:
+  - doc_id
+  - source
+  - page
+  - doc_type
+  - modality
+  - section
+  - sensitivity

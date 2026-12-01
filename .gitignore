@@ -1,0 +1,25 @@
+# Secrets & environment
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Corpus & vector store artifacts (per Group G10 Charter)
+data/raw_corpus/
+data/processed_chunks.jsonl
+vectorstore/
+*.faiss
+*.sqlite3
+
+# Notebooks & OS
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db

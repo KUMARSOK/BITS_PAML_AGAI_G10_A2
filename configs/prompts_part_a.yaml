@@ -1,0 +1,48 @@
+# Part A Prompt Variants for Ablation (E7) and Self-Improving Loop (E8)
+version: "1.0"
+
+variants:
+  zero_shot:
+    style: zero_shot
+    system: "Answer the question using only the retrieved context. Cite [source, p.page]."
+    template: "Context:\n{context}\n\nQuestion: {question}\nAnswer:"
+
+  f_string:
+    style: f_string
+    system: "You are a grounded technical assistant. If evidence is missing, refuse clearly."
+    template: "History:\n{history}\n\nRetrieved Evidence:\n{context}\n\nUser Query: {question}\nGrounded Answer with [source, p.page]:"
+
+  three_shot:
+    style: three_shot
+    system: "Follow the examples to answer concisely with exact [source, p.page] citations."
+    template: |
+      Example 1: Q: What is P95 limit? A: P95 latency must remain under 90s [policy.pdf, p.2].
+      Example 2: Q: What is guardrail budget? A: Guardrails must finish under 6s [policy.pdf, p.3].
+      Example 3: Q: Unrelated stock tip? A: Insufficient evidence in the provided corpus.
+
+      Context:
+      {context}
+      Question: {question}
+      Answer:
+
+  jinja2_ontology:
+    style: jinja2
+    system: "Ground every factual claim in retrieved text, table, or diagram OCR chunks. Include [source, p.page] citations."
+    template: |
+      Conversation Window:
+      {history}
+      Ontology-Filtered Context (modalities: text, table, image):
+      {context}
+      Question: {question}
+      Provide a concise, evidence-grounded answer with [source, p.page] citations:
+
+  react_create:
+    style: react
+    system: "Reason step-by-step over text, tables, and image captions; verify citations before answering."
+    template: |
+      Task: Answer accurately using ONLY verified chunks below.
+      History: {history}
+      Evidence:
+      {context}
+      Question: {question}
+      Thought -> Grounded Answer [source, p.page]:
