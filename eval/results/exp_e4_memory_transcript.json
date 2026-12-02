@@ -1,0 +1,23 @@
+{
+  "retention_rate": 1.0,
+  "transcript": [
+    {
+      "turn": 1,
+      "user": "Q3 revenue?",
+      "answer": "Q3 revenue was 4.2M and margin rose to 18.5% [report.pdf, p.4].",
+      "retained": true
+    },
+    {
+      "turn": 2,
+      "user": "Operating margin?",
+      "answer": "Q3 revenue was 4.2M and margin rose to 18.5% [report.pdf, p.4].",
+      "retained": true
+    },
+    {
+      "turn": 3,
+      "user": "Which doc?",
+      "answer": "Q3 revenue was 4.2M and margin rose to 18.5% [report.pdf, p.4].",
+      "retained": true
+    }
+  ]
+}

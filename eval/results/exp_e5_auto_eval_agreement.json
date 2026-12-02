@@ -1,0 +1,96 @@
+{
+  "agreement_rate": 0.0,
+  "disagreements": [
+    {
+      "id": "Q02",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q04",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q06",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q08",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q10",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q12",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q14",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q16",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q18",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q20",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q22",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q24",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q26",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q28",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    },
+    {
+      "id": "Q30",
+      "human_pass": true,
+      "judge_pass": false,
+      "reason": "Judge unavailable: Connection error."
+    }
+  ],
+  "synthetic_f1": 0.0
+}

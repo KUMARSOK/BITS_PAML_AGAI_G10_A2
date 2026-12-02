@@ -279,19 +279,147 @@ def mock_rag_pipeline(question: str) -> RAGTraceResult:
     )
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Member 4 Part A Evaluation & NFR Benchmark Runner")
-    parser.add_argument("--init-golden", action="store_true", help="Create 30-row starter golden_set_part_a.jsonl")
-    parser.add_argument("--validate-golden", action="store_true", help="Validate golden_set_part_a.jsonl schema")
-    parser.add_argument("--mock-test", action="store_true", help="Dry-run full benchmark harness with mock RAG pipeline")
-    parser.add_argument("--split", default="test", choices=["dev", "test", "all"], help="Golden set split to evaluate")
-    parser.add_argument("--llm-judge", action="store_true", help="Enable reference-free LLM-as-a-Judge scoring")
-    parser.add_argument("--judge-model", default=os.getenv("JUDGE_MODEL", "qwen2.5:7b"))
-    args = parser.parse_args()
+#if __name__ == "__main__":
+#    parser = argparse.ArgumentParser(description="Member 4 Part A Evaluation & NFR Benchmark Runner")
+#    parser.add_argument("--init-golden", action="store_true", help="Create 30-row starter golden_set_part_a.jsonl")
+#    parser.add_argument("--validate-golden", action="store_true", help="Validate golden_set_part_a.jsonl schema")
+#    parser.add_argument("--mock-test", action="store_true", help="Dry-run full benchmark harness with mock RAG pipeline")
+#    parser.add_argument("--split", default="test", choices=["dev", "test", "all"], help="Golden set split to evaluate")
+#    parser.add_argument("--llm-judge", action="store_true", help="Enable reference-free LLM-as-a-Judge scoring")
+#    parser.add_argument("--judge-model", default=os.getenv("JUDGE_MODEL", "qwen2.5:7b"))
+#   args = parser.parse_args()
+#
+#    if args.init_golden:
+#        init_golden_template()
+#    if args.validate_golden:
+#        load_and_validate_golden(split=args.split)
+#    if args.mock_test:
+#        run_benchmark(mock_rag_pipeline, split=args.split, consistency_runs=5, use_llm_judge=args.llm_judge, judge_model=args.judge_model)
+#
 
+def run_experiment_e3(text_fn: Callable[[str], RAGTraceResult], multi_fn: Callable[[str], RAGTraceResult], split: str = "test") -> Dict[str, Any]:
+    cases = load_and_validate_golden(split=split)
+    summary: Dict[str, Any] = {}
+    for name, fn in {"text_only": text_fn, "multimodal_metadata": multi_fn}.items():
+        by_mod: Dict[str, List[float]] = {"text": [], "table": [], "image": []}
+        recalls, mrrs, f1s, toks = [], [], [], []
+        for c in cases:
+            res = fn(c.question)
+            m = compute_retrieval_metrics(res.retrieved_docs, c.source_doc)
+            by_mod[c.modality].append(m["recall_at_5"])
+            recalls.append(m["recall_at_5"])
+            mrrs.append(m["mrr"])
+            f1s.append(lexical_golden_match(res.answer, c.expected_answer))
+            toks.append(res.input_tokens)
+        summary[name] = {
+            "recall_at_5": round(statistics.mean(recalls), 3),
+            "mrr": round(statistics.mean(mrrs), 3),
+            "answer_f1": round(statistics.mean(f1s), 3),
+            "text_r5": round(statistics.mean(by_mod["text"]), 3) if by_mod["text"] else 0.0,
+            "table_r5": round(statistics.mean(by_mod["table"]), 3) if by_mod["table"] else 0.0,
+            "image_r5": round(statistics.mean(by_mod["image"]), 3) if by_mod["image"] else 0.0,
+            "avg_in_tokens": round(statistics.mean(toks), 1),
+        }
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    (RESULTS_DIR / "exp_e3_modality_ablation.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print("[Day 4 - E3] Saved exp_e3_modality_ablation.json")
+    return summary
+
+def run_experiment_e4(conv_fn: Callable[[str, List[Dict[str, str]]], RAGTraceResult], turns: List[Dict[str, str]]) -> Dict[str, Any]:
+    history, transcript, passed = [], [], 0
+    for idx, t in enumerate(turns, start=1):
+        res = conv_fn(t["user"], history)
+        ok = t["expected_keyword"].lower() in res.answer.lower()
+        passed += int(ok)
+        history.extend([{"role": "user", "content": t["user"]}, {"role": "assistant", "content": res.answer}])
+        transcript.append({"turn": idx, "user": t["user"], "answer": res.answer, "retained": ok})
+    out = {"retention_rate": round(passed / max(1, len(turns)), 3), "transcript": transcript}
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    (RESULTS_DIR / "exp_e4_memory_transcript.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+    print(f"[Day 4 - E4] Retention: {out['retention_rate']}")
+    return out
+
+
+def run_experiment_e5(fn: Callable[[str], RAGTraceResult], chunks: List[Dict[str, Any]], split: str = "test", judge_model: str = "qwen2.5:7b") -> Dict[str, Any]:
+    cases = load_and_validate_golden(split=split)
+    disagreements, agree = [], 0
+    for c in cases:
+        res = fn(c.question)
+        h_ok = lexical_golden_match(res.answer, c.expected_answer) >= 0.45
+        j = llm_as_judge_score(c.question, res.answer, res.citations, model=judge_model)
+        j_ok = j["judge_faithfulness"] >= 4 and j["judge_relevance"] >= 4
+        if h_ok == j_ok:
+            agree += 1
+        else:
+            disagreements.append({"id": c.question_id, "human_pass": h_ok, "judge_pass": j_ok, "reason": j["judge_reason"]})
+    synth_f1s = [lexical_golden_match(fn(f"What is reported in {ch['source_doc']} p.{ch['page_number']}?").answer, ch["text"]) for ch in chunks]
+    out = {"agreement_rate": round(agree / max(1, len(cases)), 3), "disagreements": disagreements, "synthetic_f1": round(statistics.mean(synth_f1s), 3) if synth_f1s else 0.0}
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    (RESULTS_DIR / "exp_e5_auto_eval_agreement.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+    print(f"[Day 5 - E5] Agreement: {out['agreement_rate']}")
+    return out
+
+def run_experiment_e6(no_guard_fn: Callable[[str], RAGTraceResult], guard_fn: Callable[[str], RAGTraceResult], split: str = "test", runs: int = 5) -> Dict[str, Any]:
+    cases = load_and_validate_golden(split=split)
+    naive_in = compute_naive_baseline_tokens()["naive_avg_input_tokens"]
+    guarded_lats, deltas, rows, in_toks = [], [], [], []
+    for c in cases:
+        lat_off = no_guard_fn(c.question).total_latency_sec
+        ans, srcs, r_lats = [], [], []
+        for r in range(runs):
+            res = guard_fn(c.question)
+            r_lats.append(res.total_latency_sec)
+            guarded_lats.append(res.total_latency_sec)
+            ans.append(res.answer.strip())
+            srcs.append(tuple(res.retrieved_docs))
+            if r == 0:
+                in_toks.append(res.input_tokens)
+        overhead = max(0.0, statistics.mean(r_lats) - lat_off)
+        deltas.append(overhead)
+        rows.append({"question_id": c.question_id, "modality": c.modality, "answer_consistency": round(ans.count(ans[0]) / runs, 3), "retrieval_consistency": round(srcs.count(srcs[0]) / runs, 3), "guardrail_overhead_sec": round(overhead, 3)})
+    g_sorted = sorted(guarded_lats)
+    p50, p95 = statistics.median(g_sorted), g_sorted[min(len(g_sorted) - 1, int(0.95 * len(g_sorted)))]
+    avg_in = statistics.mean(in_toks)
+    summary = {"fr3_p50_sec": round(p50, 3), "fr3_p95_sec": round(p95, 3), "fr3_pass": p95 < 90.0, "fr4_max_overhead_sec": round(max(deltas), 3), "fr4_pass": max(deltas) < 6.0, "nfr1_consistency": round(statistics.mean(r["answer_consistency"] for r in rows), 3), "nfr2_token_savings_pct": round(((naive_in - avg_in) / naive_in) * 100, 1) if naive_in else 0.0}
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    (RESULTS_DIR / "exp_e6_nfr_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    with (RESULTS_DIR / "exp_e6_consistency_table.csv").open("w", newline="", encoding="utf-8") as fp:
+        w = csv.DictWriter(fp, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+    print("[Day 6 - E6] Saved NFR summary & consistency CSV")
+    return summary
+
+def _mock_variant(q: str, mode: str = "multi_guard") -> RAGTraceResult:
+    non_text = "[TODO-TABLE]" in q or "[TODO-IMAGE]" in q
+    if mode == "text_only":
+        return RAGTraceResult(question=q, answer="Partial text.", retrieved_docs=["other.pdf"] if non_text else ["TODO_filename.pdf"], input_tokens=620, output_tokens=45, total_latency_sec=1.2)
+    guard = mode == "multi_guard"
+    return RAGTraceResult(question=q, answer="[TODO] Ground-truth answer [TODO_filename.pdf, p.1].", retrieved_docs=["TODO_filename.pdf"], citations=["TODO_filename.pdf:p1"], input_tokens=820, output_tokens=64, guardrail_latency_sec=0.42 if guard else 0.0, total_latency_sec=1.85 if guard else 1.43)
+
+
+def _mock_conv(q: str, history: List[Dict[str, str]]) -> RAGTraceResult:
+    return RAGTraceResult(question=q, answer="Q3 revenue was 4.2M and margin rose to 18.5% [report.pdf, p.4].", citations=["report.pdf:p4"], retrieved_docs=["report.pdf"], input_tokens=950, output_tokens=55, total_latency_sec=1.9)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--init-golden", action="store_true")
+    p.add_argument("--validate-golden", action="store_true")
+    p.add_argument("--mock-test", action="store_true")
+    p.add_argument("--all-mock", action="store_true")
+    p.add_argument("--split", default="test", choices=["dev", "test", "all"])
+    p.add_argument("--llm-judge", action="store_true")
+    p.add_argument("--judge-model", default=os.getenv("JUDGE_MODEL", "qwen2.5:7b"))
+    args = p.parse_args()
     if args.init_golden:
         init_golden_template()
     if args.validate_golden:
         load_and_validate_golden(split=args.split)
-    if args.mock_test:
+    if args.mock_test or args.all_mock:
         run_benchmark(mock_rag_pipeline, split=args.split, consistency_runs=5, use_llm_judge=args.llm_judge, judge_model=args.judge_model)
+    if args.all_mock:
+        run_experiment_e3(lambda q: _mock_variant(q, "text_only"), lambda q: _mock_variant(q, "multi_guard"), split=args.split)
+        run_experiment_e4(_mock_conv, [{"user": "Q3 revenue?", "expected_keyword": "4.2M"}, {"user": "Operating margin?", "expected_keyword": "18.5%"}, {"user": "Which doc?", "expected_keyword": "report.pdf"}])
+        run_experiment_e5(lambda q: _mock_variant(q, "multi_guard"), [{"source_doc": "TODO_filename.pdf", "page_number": 1, "modality": "table", "text": "Q3 revenue 4.2M"}], split=args.split, judge_model=args.judge_model)
+        run_experiment_e6(lambda q: _mock_variant(q, "multi_noguard"), lambda q: _mock_variant(q, "multi_guard"), split=args.split)
