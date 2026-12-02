@@ -21,6 +21,8 @@ ingestion:
 retrieval:
   backend: hybrid_rrf
   embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  use_live_embeddings: false
+  use_chroma: false
   persist_dir: vectorstore/chroma_db
   collection_name: g10_multimodal_corpus
   top_k: 5
@@ -46,7 +48,10 @@ guardrails:
 
 generation:
   provider: local_extractive_or_open_weight
-  model_name: Qwen/Qwen2.5-7B-Instruct
+  use_live_llm: false
+  base_url: http://localhost:11434/v1
+  model_name: qwen2.5:7b
+  hf_model_name: Qwen/Qwen2.5-7B-Instruct
   temperature: 0.0
   max_context_tokens: 2048
   max_output_tokens: 512

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence
@@ -10,8 +11,17 @@ from src.config import load_app_config
 from src.ingestion.multimodal_parser import estimate_tokens
 from src.prompting.guardrails import GuardrailEngine
 from src.prompting.optimizer import render_prompt
-from src.retrieval.hybrid_store import HybridMultimodalStore, ShortTermMemory
-from src.schemas import Citation, DocumentChunk, GroundedAnswer, RetrievalHit
+from src.retrieval.hybrid_store import (
+    HybridMultimodalStore,
+    ShortTermMemory,
+    build_sentence_transformer_embed_fn,
+)
+from src.schemas import Citation, DocumentChunk, GroundedAnswer, RAGTraceResult, RetrievalHit
+
+try:
+    from openai import OpenAI  # type: ignore
+except ImportError:  # pragma: no cover
+    OpenAI = None
 
 
 def _default_grounded_synthesizer(
@@ -46,6 +56,72 @@ def _default_grounded_synthesizer(
     return " ".join(selected)
 
 
+class OpenAICompatibleGenerator:
+    """Open-weight LLM generator via OpenAI-compatible API (Ollama / vLLM / Qwen2.5)."""
+
+    def __init__(
+        self,
+        *,
+        model_name: str = "qwen2.5:7b",
+        base_url: Optional[str] = None,
+        api_key: Optional[str] = None,
+        temperature: float = 0.0,
+        max_tokens: int = 512,
+        timeout_sec: float = 60.0,
+        fallback_to_extractive: bool = False,
+        client: Any = None,
+    ) -> None:
+        self.model_name = model_name
+        self.base_url = base_url or os.getenv("OPENAI_BASE_URL", "http://localhost:11434/v1")
+        self.api_key = api_key or os.getenv("OPENAI_API_KEY", "ollama")
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.timeout_sec = timeout_sec
+        self.fallback_to_extractive = fallback_to_extractive
+        self._client = client
+
+    def _get_client(self) -> Any:
+        if self._client is None:
+            if OpenAI is None:
+                raise ImportError("openai package is required for OpenAICompatibleGenerator.")
+            self._client = OpenAI(
+                base_url=self.base_url,
+                api_key=self.api_key,
+                timeout=self.timeout_sec,
+            )
+        return self._client
+
+    def __call__(
+        self,
+        question: str,
+        hits: Sequence[RetrievalHit],
+        rendered_prompt: Dict[str, str],
+    ) -> str:
+        if not hits:
+            return "Insufficient evidence in the indexed corpus."
+        messages = [
+            {"role": "system", "content": rendered_prompt.get("system", "")},
+            {"role": "user", "content": rendered_prompt.get("user", question)},
+        ]
+        try:
+            resp = self._get_client().chat.completions.create(
+                model=self.model_name,
+                messages=messages,
+                temperature=self.temperature,
+                max_tokens=self.max_tokens,
+            )
+            content = (resp.choices[0].message.content or "").strip()
+            if content:
+                return content
+            if self.fallback_to_extractive:
+                return _default_grounded_synthesizer(question, hits, rendered_prompt)
+            return "Insufficient evidence in the indexed corpus."
+        except Exception:
+            if self.fallback_to_extractive:
+                return _default_grounded_synthesizer(question, hits, rendered_prompt)
+            raise
+
+
 class MultimodalRAGPipeline:
     """Orchestrates Guardrails -> Memory -> Filtered Hybrid Retrieval -> Prompting -> Citations."""
 
@@ -57,6 +133,12 @@ class MultimodalRAGPipeline:
         guardrails: Optional[GuardrailEngine] = None,
         memory: Optional[ShortTermMemory] = None,
         generator_fn: Optional[Callable[[str, Sequence[RetrievalHit], Dict[str, str]], str]] = None,
+        use_live_embeddings: Optional[bool] = None,
+        use_chroma: Optional[bool] = None,
+        use_live_llm: Optional[bool] = None,
+        llm_base_url: Optional[str] = None,
+        llm_api_key: Optional[str] = None,
+        fallback_to_extractive: bool = False,
     ) -> None:
         self.config = config or load_app_config()
         ret_cfg = self.config.get("retrieval", {})
@@ -68,14 +150,46 @@ class MultimodalRAGPipeline:
         self.prompt_variants = self.config.get("prompts", {}).get("variants", {})
         self.blocked_sensitivities = tuple(grd_cfg.get("sensitivity_blocklist", ["restricted"]))
 
-        self.store = store or HybridMultimodalStore(
-            dense_weight=float(ret_cfg.get("dense_weight", 0.55)),
-            bm25_weight=float(ret_cfg.get("bm25_weight", 0.45)),
-            rrf_k=int(ret_cfg.get("rrf_k", 60)),
-            candidate_pool_k=int(ret_cfg.get("candidate_pool_k", 15)),
-            enable_cache=bool(ret_cfg.get("enable_query_cache", True)),
-            cache_max_entries=int(ret_cfg.get("cache_max_entries", 256)),
+        live_emb = (
+            bool(ret_cfg.get("use_live_embeddings", False))
+            if use_live_embeddings is None
+            else use_live_embeddings
         )
+        live_chroma = (
+            bool(ret_cfg.get("use_chroma", False))
+            if use_chroma is None
+            else use_chroma
+        )
+        live_llm = (
+            (
+                bool(gen_cfg.get("use_live_llm", False))
+                or str(gen_cfg.get("provider", "")) in {"openai_compatible", "ollama", "vllm"}
+            )
+            if use_live_llm is None
+            else use_live_llm
+        )
+
+        if store is not None:
+            self.store = store
+        else:
+            embed_fn = (
+                build_sentence_transformer_embed_fn(
+                    str(ret_cfg.get("embedding_model", "sentence-transformers/all-MiniLM-L6-v2"))
+                )
+                if live_emb
+                else None
+            )
+            self.store = HybridMultimodalStore(
+                dense_weight=float(ret_cfg.get("dense_weight", 0.55)),
+                bm25_weight=float(ret_cfg.get("bm25_weight", 0.45)),
+                rrf_k=int(ret_cfg.get("rrf_k", 60)),
+                candidate_pool_k=int(ret_cfg.get("candidate_pool_k", 15)),
+                enable_cache=bool(ret_cfg.get("enable_query_cache", True)),
+                cache_max_entries=int(ret_cfg.get("cache_max_entries", 256)),
+                embed_fn=embed_fn,
+                persist_dir=ret_cfg.get("persist_dir") if live_chroma else None,
+                collection_name=ret_cfg.get("collection_name"),
+            )
         self.guardrails = guardrails or GuardrailEngine(
             max_query_chars=int(grd_cfg.get("max_query_chars", 1500)),
             max_query_tokens=int(grd_cfg.get("max_query_tokens", 350)),
@@ -85,7 +199,19 @@ class MultimodalRAGPipeline:
             min_retrieval_score=float(grd_cfg.get("min_retrieval_score", 0.05)),
         )
         self.memory = memory or ShortTermMemory(window_turns=int(ret_cfg.get("memory_window_turns", 4)))
-        self.generator_fn = generator_fn or _default_grounded_synthesizer
+        if generator_fn is not None:
+            self.generator_fn = generator_fn
+        elif live_llm:
+            self.generator_fn = OpenAICompatibleGenerator(
+                model_name=str(gen_cfg.get("model_name", "qwen2.5:7b")),
+                base_url=llm_base_url or gen_cfg.get("base_url"),
+                api_key=llm_api_key,
+                temperature=float(gen_cfg.get("temperature", 0.0)),
+                max_tokens=int(gen_cfg.get("max_output_tokens", 512)),
+                fallback_to_extractive=fallback_to_extractive,
+            )
+        else:
+            self.generator_fn = _default_grounded_synthesizer
         self._response_cache: Dict[str, Dict[str, Any]] = {}
 
     def index_chunks(self, chunks: Sequence[DocumentChunk]) -> int:
@@ -112,6 +238,7 @@ class MultimodalRAGPipeline:
                 "answer": in_check.reason or "Blocked by input guardrail.",
                 "citations": [],
                 "retrieved_docs": [],
+                "retrieved_pages": [],
                 "retrieved_chunks": [],
                 "input_tokens": estimate_tokens(question),
                 "output_tokens": estimate_tokens(in_check.reason or ""),
@@ -208,6 +335,7 @@ class MultimodalRAGPipeline:
             "answer": grounded.answer,
             "citations": [c.model_dump() for c in grounded.citations],
             "retrieved_docs": retrieved_docs,
+            "retrieved_pages": [h.chunk.page for h in hits],
             "retrieved_chunks": [h.chunk.chunk_id for h in hits],
             "input_tokens": in_tokens,
             "output_tokens": out_tokens,
@@ -220,3 +348,36 @@ class MultimodalRAGPipeline:
         if use_cache and not grounded.refused and len(self.memory.get_history(session_id)) <= 2:
             self._response_cache[cache_key] = dict(result)
         return result
+
+    def run_trace(
+        self,
+        question: str,
+        *,
+        session_id: str = "default",
+        filters: Optional[Dict[str, Any]] = None,
+        prompt_variant: Optional[str] = None,
+        use_cache: bool = True,
+    ) -> RAGTraceResult:
+        """Execute pipeline and return a standardized RAGTraceResult for evaluation."""
+        res = self.run(
+            question,
+            session_id=session_id,
+            filters=filters,
+            prompt_variant=prompt_variant,
+            use_cache=use_cache,
+        )
+        formatted_citations = [
+            f"{c['source']}:p{c['page']}" for c in res.get("citations", [])
+        ]
+        return RAGTraceResult(
+            question=res["question"],
+            answer=res["answer"],
+            retrieved_docs=list(res.get("retrieved_docs", [])),
+            retrieved_pages=list(res.get("retrieved_pages", [])),
+            citations=formatted_citations,
+            input_tokens=int(res.get("input_tokens", 0)),
+            output_tokens=int(res.get("output_tokens", 0)),
+            guardrail_latency_sec=float(res.get("guardrail_sec", 0.0)),
+            total_latency_sec=float(res.get("latency_sec", 0.0)),
+            blocked_by_guardrail=bool(res.get("refused", False)),
+        )

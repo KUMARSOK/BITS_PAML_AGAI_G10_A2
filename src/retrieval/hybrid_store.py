@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections import Counter, OrderedDict, defaultdict
+from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from src.schemas import ConversationTurn, DocumentChunk, RetrievalHit
@@ -13,6 +15,11 @@ try:
     from rank_bm25 import BM25Okapi  # type: ignore
 except ImportError:  # pragma: no cover
     BM25Okapi = None
+
+try:
+    import chromadb  # type: ignore
+except ImportError:  # pragma: no cover
+    chromadb = None
 
 
 def _tokenize(text: str) -> List[str]:
@@ -73,6 +80,81 @@ def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
     return max(0.0, sum(x * y for x, y in zip(a, b)))
 
 
+def build_sentence_transformer_embed_fn(
+    model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
+    batch_size: int = 32,
+) -> Callable[[Sequence[str]], List[List[float]]]:
+    """Return a lazy-loading SentenceTransformer embedding callable."""
+    holder: Dict[str, Any] = {"model": None}
+
+    def _embed(texts: Sequence[str]) -> List[List[float]]:
+        if not texts:
+            return []
+        if holder["model"] is None:
+            try:
+                from sentence_transformers import SentenceTransformer  # type: ignore
+            except ImportError as exc:  # pragma: no cover
+                raise ImportError(
+                    "sentence-transformers is required for live dense embeddings. "
+                    "Install it with: pip install sentence-transformers"
+                ) from exc
+            holder["model"] = SentenceTransformer(model_name)
+        vectors = holder["model"].encode(
+            list(texts),
+            batch_size=batch_size,
+            normalize_embeddings=True,
+            show_progress_bar=False,
+        )
+        return [list(map(float, row)) for row in vectors]
+
+    return _embed
+
+
+def _chunk_to_chroma_metadata(chunk: DocumentChunk) -> Dict[str, Any]:
+    """Flatten DocumentChunk attributes into Chroma-compatible scalar metadata."""
+    meta: Dict[str, Any] = {
+        "chunk_id": chunk.chunk_id,
+        "doc_id": chunk.doc_id,
+        "source": chunk.source,
+        "page": int(chunk.page),
+        "doc_type": chunk.doc_type,
+        "modality": chunk.modality,
+        "section": chunk.section,
+        "topic": chunk.topic,
+        "sensitivity": chunk.sensitivity,
+        "token_count": int(chunk.token_count),
+    }
+    if chunk.metadata:
+        meta["extra_json"] = json.dumps(chunk.metadata, sort_keys=True)
+        for key, val in chunk.metadata.items():
+            if key not in meta and isinstance(val, (str, int, float, bool)):
+                meta[key] = val
+    return meta
+
+
+def _build_chroma_where(
+    filters: Optional[Dict[str, Any]],
+    blocked_sensitivities: Sequence[str],
+) -> Optional[Dict[str, Any]]:
+    """Translate metadata filters and sensitivity exclusions into a Chroma where clause."""
+    clauses: List[Dict[str, Any]] = []
+    if blocked_sensitivities:
+        clauses.append({"sensitivity": {"$nin": list(blocked_sensitivities)}})
+    if filters:
+        for key, expected in filters.items():
+            if expected is None:
+                continue
+            if isinstance(expected, (list, tuple, set)):
+                clauses.append({key: {"$in": list(expected)}})
+            else:
+                clauses.append({key: expected})
+    if not clauses:
+        return None
+    if len(clauses) == 1:
+        return clauses[0]
+    return {"$and": clauses}
+
+
 class ShortTermMemory:
     """Bounded per-session conversation memory for multi-turn follow-ups (Experiment E4)."""
 
@@ -104,7 +186,7 @@ class ShortTermMemory:
 
 
 class HybridMultimodalStore:
-    """Metadata-filtered hybrid (dense + BM25 RRF) retriever with query cache."""
+    """Metadata-filtered hybrid (dense + BM25 RRF) retriever with optional ChromaDB persistence."""
 
     def __init__(
         self,
@@ -116,6 +198,9 @@ class HybridMultimodalStore:
         enable_cache: bool = True,
         cache_max_entries: int = 256,
         embed_fn: Optional[Callable[[Sequence[str]], List[List[float]]]] = None,
+        persist_dir: Optional[str | Path] = None,
+        collection_name: Optional[str] = None,
+        chroma_client: Any = None,
     ) -> None:
         self.dense_weight = dense_weight
         self.bm25_weight = bm25_weight
@@ -124,13 +209,90 @@ class HybridMultimodalStore:
         self.enable_cache = enable_cache
         self.cache_max_entries = max(1, cache_max_entries)
         self.embed_fn = embed_fn
+        self.persist_dir = str(persist_dir) if persist_dir else None
+        self.collection_name = collection_name or "g10_multimodal_corpus"
+
+        self._chroma_client = chroma_client
+        self._chroma_collection: Any = None
+        if self._chroma_client is not None or self.persist_dir is not None:
+            self._init_chroma_collection()
 
         self._chunks: List[DocumentChunk] = []
+        self._chunk_index_by_id: Dict[str, int] = {}
         self._chunk_tokens: List[List[str]] = []
         self._bm25: Any = None
         self._idf: Dict[str, float] = {}
         self._vectors: List[List[float]] = []
         self._cache: OrderedDict[Tuple[Any, ...], List[RetrievalHit]] = OrderedDict()
+
+    def _init_chroma_collection(self) -> None:
+        if self._chroma_client is None:
+            if chromadb is None:
+                raise ImportError(
+                    "chromadb is required when persist_dir is set. "
+                    "Install it with: pip install chromadb"
+                )
+            Path(self.persist_dir).mkdir(parents=True, exist_ok=True)
+            self._chroma_client = chromadb.PersistentClient(path=self.persist_dir)
+        self._chroma_collection = self._chroma_client.get_or_create_collection(
+            name=self.collection_name,
+            metadata={"hnsw:space": "cosine"},
+        )
+
+    def _rebuild_lexical_index(self) -> None:
+        """Build BM25 and IDF tables from current self._chunks."""
+        self._chunk_index_by_id = {c.chunk_id: idx for idx, c in enumerate(self._chunks)}
+        if not self._chunks:
+            self._chunk_tokens = []
+            self._bm25 = None
+            self._idf = {}
+            return
+        enriched_texts = [
+            f"{c.source} {c.section} {c.topic} {c.modality} {c.content}" for c in self._chunks
+        ]
+        self._chunk_tokens = [_tokenize(txt) for txt in enriched_texts]
+        self._bm25 = BM25Okapi(self._chunk_tokens) if BM25Okapi is not None else _BuiltinBM25(self._chunk_tokens)
+
+        df: Dict[str, int] = defaultdict(int)
+        for toks in self._chunk_tokens:
+            for term in set(toks):
+                df[term] += 1
+        n = len(self._chunks)
+        self._idf = {term: math.log((n + 1.0) / (freq + 1.0)) + 1.0 for term, freq in df.items()}
+
+    def load_from_chroma(self) -> int:
+        """Hydrate in-memory chunk metadata and BM25 index from a persisted Chroma collection."""
+        if self._chroma_collection is None:
+            return 0
+        payload = self._chroma_collection.get(include=["documents", "metadatas"])
+        ids = payload.get("ids") or []
+        docs = payload.get("documents") or []
+        metas = payload.get("metadatas") or []
+        loaded: List[DocumentChunk] = []
+        for cid, doc_text, meta in zip(ids, docs, metas):
+            m = dict(meta or {})
+            extra = json.loads(m["extra_json"]) if isinstance(m.get("extra_json"), str) else {}
+            loaded.append(
+                DocumentChunk(
+                    chunk_id=str(m.get("chunk_id", cid)),
+                    doc_id=str(m.get("doc_id", cid)),
+                    source=str(m.get("source", "unknown")),
+                    page=int(m.get("page", 1)),
+                    doc_type=str(m.get("doc_type", "pdf")),
+                    modality=str(m.get("modality", "text")),
+                    section=str(m.get("section", "body")),
+                    topic=str(m.get("topic", "general")),
+                    sensitivity=str(m.get("sensitivity", "public")),
+                    content=str(doc_text),
+                    token_count=int(m.get("token_count", 0)),
+                    metadata=extra,
+                )
+            )
+        self._chunks = loaded
+        self._cache.clear()
+        self._vectors = []
+        self._rebuild_lexical_index()
+        return len(self._chunks)
 
     @property
     def size(self) -> int:
@@ -140,33 +302,26 @@ class HybridMultimodalStore:
         """Build/rebuild hybrid BM25 + dense vector index over standardized chunks."""
         self._chunks = list(chunks)
         self._cache.clear()
+        self._rebuild_lexical_index()
         if not self._chunks:
-            self._chunk_tokens = []
-            self._bm25 = None
             self._vectors = []
             return 0
 
         enriched_texts = [
             f"{c.source} {c.section} {c.topic} {c.modality} {c.content}" for c in self._chunks
         ]
-        self._chunk_tokens = [_tokenize(txt) for txt in enriched_texts]
-
-        if BM25Okapi is not None:
-            self._bm25 = BM25Okapi(self._chunk_tokens)
-        else:
-            self._bm25 = _BuiltinBM25(self._chunk_tokens)
-
-        df: Dict[str, int] = defaultdict(int)
-        for toks in self._chunk_tokens:
-            for term in set(toks):
-                df[term] += 1
-        n = len(self._chunks)
-        self._idf = {term: math.log((n + 1.0) / (freq + 1.0)) + 1.0 for term, freq in df.items()}
-
         if self.embed_fn is not None:
             self._vectors = self.embed_fn(enriched_texts)
         else:
             self._vectors = [_hashed_tfidf_embedding(toks, self._idf) for toks in self._chunk_tokens]
+
+        if self._chroma_collection is not None:
+            self._chroma_collection.upsert(
+                ids=[c.chunk_id for c in self._chunks],
+                documents=[c.content for c in self._chunks],
+                embeddings=self._vectors,
+                metadatas=[_chunk_to_chroma_metadata(c) for c in self._chunks],
+            )
         return len(self._chunks)
 
     @staticmethod
@@ -222,11 +377,31 @@ class HybridMultimodalStore:
             q_vec = _hashed_tfidf_embedding(q_tokens, self._idf)
 
         bm25_scores = {idx: max(0.0, float(raw_bm25[idx])) for idx in eligible_indices}
-        dense_scores = {idx: _cosine(q_vec, self._vectors[idx]) for idx in eligible_indices}
-
         pool_k = max(top_k, self.candidate_pool_k)
+
+        if self._chroma_collection is not None:
+            where = _build_chroma_where(filters, blocked_sensitivities)
+            query_kwargs: Dict[str, Any] = {
+                "query_embeddings": [q_vec],
+                "n_results": min(pool_k, len(eligible_indices)),
+            }
+            if where is not None:
+                query_kwargs["where"] = where
+            chroma_res = self._chroma_collection.query(**query_kwargs)
+            c_ids = (chroma_res.get("ids") or [[]])[0]
+            c_dists = (chroma_res.get("distances") or [[]])[0]
+            dense_scores: Dict[int, float] = {idx: 0.0 for idx in eligible_indices}
+            dense_ranked: List[int] = []
+            for cid, dist in zip(c_ids, c_dists):
+                idx = self._chunk_index_by_id.get(cid)
+                if idx is not None and idx in dense_scores:
+                    dense_scores[idx] = max(0.0, 1.0 - float(dist))
+                    dense_ranked.append(idx)
+        else:
+            dense_scores = {idx: _cosine(q_vec, self._vectors[idx]) for idx in eligible_indices}
+            dense_ranked = sorted(eligible_indices, key=lambda i: dense_scores[i], reverse=True)[:pool_k]
+
         bm25_ranked = sorted(eligible_indices, key=lambda i: bm25_scores[i], reverse=True)[:pool_k]
-        dense_ranked = sorted(eligible_indices, key=lambda i: dense_scores[i], reverse=True)[:pool_k]
 
         rrf_scores: Dict[int, float] = defaultdict(float)
         for rank, idx in enumerate(dense_ranked, start=1):
