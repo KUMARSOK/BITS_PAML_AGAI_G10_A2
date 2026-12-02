@@ -1,0 +1,74 @@
+{
+  "experiment": "E1",
+  "scope": "Part A, Member 2, Day 1 corpus collection",
+  "collection_date": "2026-12-03",
+  "corpus_domain": "U.S. energy markets and electricity",
+  "publisher": "U.S. Energy Information Administration",
+  "approval_status": "Pending instructor approval",
+  "raw_directory": "data/raw_corpus",
+  "access": "Public publisher files",
+  "publisher_reuse_policy": "https://www.eia.gov/about/copyrights_reuse.php",
+  "minimum_distinct_documents": 100,
+  "distinct_documents": 113,
+  "exact_duplicate_documents": 0,
+  "files_by_format": {
+    "pdf": 86,
+    "pptx": 27
+  },
+  "files_by_collection": {
+    "AEO2026 modeling assumptions": 16,
+    "AEO2026 modeling documentation": 4,
+    "Annual Energy Outlook narratives": 3,
+    "Annual Energy Outlook presentations": 27,
+    "EIA analytical and technical reports": 2,
+    "Electric Power Annual archive": 3,
+    "Short-Term Energy Outlook archive": 24,
+    "State Energy Data System summary tables": 34
+  },
+  "bytes": 169292524,
+  "pdf_pages": 2553,
+  "pptx_slides": 535,
+  "units_with_selectable_text": 3085,
+  "pdf_numbered_table_headings": 1689,
+  "pdf_pages_with_table_evidence": 1284,
+  "pdf_pages_with_visual_evidence": 729,
+  "pdf_pages_with_numbered_visual_captions": 60,
+  "pdf_substantial_raster_placements": 471,
+  "pdf_pages_with_vector_candidates": 376,
+  "pptx_native_tables": 2,
+  "pptx_native_charts": 708,
+  "pptx_smartart_objects": 0,
+  "pptx_slides_with_diagram_connectors": 8,
+  "pptx_substantial_picture_shapes": 57,
+  "pptx_slides_with_visual_evidence": 387,
+  "documents_with_table_evidence": 82,
+  "documents_with_visual_evidence": 79,
+  "documents_with_selectable_text": 113,
+  "verified_examples": [
+    {
+      "source": "seds_2024/sum_btu_eu.pdf",
+      "modality": "table",
+      "page_or_slide": 1,
+      "evidence": "Table C9 compares 2024 electric power sector consumption estimates by state and fuel."
+    },
+    {
+      "source": "technical_reports/0581_2023.pdf",
+      "modality": "diagram",
+      "page_or_slide": 7,
+      "evidence": "Figure 1 shows the supply, conversion, and demand modules connected by the NEMS Integrating Module."
+    },
+    {
+      "source": "aeo_presentations/aeo2022_chartlibrary_electricity.pptx",
+      "modality": "native_charts",
+      "page_or_slide": 4,
+      "evidence": "The slide contains three native charts for electricity generation by fuel and renewables."
+    }
+  ],
+  "audit_method": {
+    "identity": "SHA-256 of publisher files. The selection excludes PDF exports of included slide decks and full-library decks that would repeat selected topical slides.",
+    "pdf_tables": "PyMuPDF 1.26.7. Counts distinct numbered table headings per PDF page in selectable text, with dotted contents entries omitted. Continued tables can contribute on multiple pages, and unlabeled or image-only tables can be missed.",
+    "pdf_visuals": "Evidence includes numbered figure, chart, diagram or map captions, candidate vector graphics, or substantial raster placements. Vector candidates use path dimensions, complexity, and multiple non-gray colors. Visual screening estimates include some decorative content.",
+    "pptx": "Slide order and count come from native presentation relationships. Tables, charts and SmartArt are counted from OOXML objects. Visual evidence also includes substantial picture shapes or at least two connector shapes on a slide.",
+    "text": "Units with selectable text are counted from PDF text extraction or PowerPoint slide XML."
+  }
+}

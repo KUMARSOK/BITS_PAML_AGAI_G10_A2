@@ -44,6 +44,41 @@ BITS_PAML_AGAI_G10_A2/
     └── test_part_a_pipeline.py
 ```
 
+## Member 2 Day 1 corpus inventory (E1)
+
+The proposed corpus covers **U.S. energy markets and electricity**. It contains 113 distinct official U.S. Energy Information Administration publications, including 86 PDFs and 27 native PowerPoint decks. The collection includes short-term outlooks, state energy tables, electricity reports, and long-term outlook charts and model documentation. Instructor approval is pending. [Annual Energy Outlook archive](https://www.eia.gov/outlooks/aeo/archive.php) · [Short-Term Energy Outlook archive](https://www.eia.gov/outlooks/steo/outlook.php) · [State Energy Data System](https://www.eia.gov/state/seds/seds-data-complete.php) · [EIA reuse policy](https://www.eia.gov/about/copyrights_reuse.php)
+
+- [E1 inventory CSV](eval/results/exp_e1_corpus_inventory.csv) lists the title, publication date or year, source URL, local filename, SHA-256, and content counts for each document.
+- [E1 summary JSON](eval/results/exp_e1_corpus_summary.json) records the corpus totals, the screening method, and examples checked against the original files.
+
+The inventory covers 2,553 PDF pages and 535 slides. Across the corpus, 82 documents showed table evidence and 79 showed visual evidence. The PowerPoint decks contain 708 native chart objects. PDF table counts use numbered headings, and PDF visual counts use captions and layout signals.
+
+The raw corpus is kept in the Git-ignored `data/raw_corpus/` directory. From the repository root, the following command restores missing files from their publisher URLs and verifies the recorded hashes. A checksum mismatch may indicate that a publisher has updated a source.
+
+```bash
+python - <<'PY'
+import csv
+import hashlib
+from pathlib import Path
+from urllib.request import urlopen
+
+with Path("eval/results/exp_e1_corpus_inventory.csv").open(encoding="utf-8", newline="") as inventory:
+    for row in csv.DictReader(inventory):
+        path = Path("data/raw_corpus") / row["source"]
+        if path.exists():
+            content = path.read_bytes()
+        else:
+            with urlopen(row["source_url"], timeout=90) as response:
+                content = response.read()
+        if hashlib.sha256(content).hexdigest() != row["sha256"]:
+            raise SystemExit(f"Checksum mismatch for {path}")
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        print(path)
+PY
+```
+
 ## Quick Start
 
 ### 1. Install Dependencies
