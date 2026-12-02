@@ -182,3 +182,28 @@ else:  # pragma: no cover
         sanitized_text: str = ""
         violations: List[str] = field(default_factory=list)
         latency_sec: float = 0.0
+
+class GoldenQuestion(BaseModel):
+    """Schema for every ground-truth Q&A item in eval/golden_set_part_a.jsonl."""
+    question_id: str = Field(..., pattern=r"^Q\d{2}$")
+    split: Literal["dev", "test"]
+    modality: Literal["text", "table", "image"]
+    question: str = Field(..., min_length=10)
+    expected_answer: str = Field(..., min_length=3)
+    source_doc: str
+    page_number: int = Field(..., ge=1)
+    difficulty: Literal["single_hop", "multi_hop"] = "single_hop"
+
+class RAGTraceResult(BaseModel):
+    """Standardized output contract returned by src/pipelines/rag_pipeline.py."""
+    question: str
+    answer: str
+    retrieved_docs: List[str]
+    retrieved_pages: List[int] = Field(default_factory=list)
+    citations: List[str] = Field(default_factory=list)
+    input_tokens: int = Field(..., ge=0)
+    output_tokens: int = Field(..., ge=0)
+    guardrail_latency_sec: float = Field(0.0, ge=0.0)
+    total_latency_sec: float = Field(0.0, ge=0.0)
+    blocked_by_guardrail: bool = False
+    error: Optional[str] = None
