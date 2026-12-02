@@ -1,0 +1,16 @@
+question_id,modality,recall_at_5,mrr,golden_f1,consistency_rate,input_tokens,output_tokens,guardrail_sec,judge_faithfulness,judge_relevance,judge_reason
+Q02,text,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q04,text,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q06,text,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q08,text,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q10,text,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q12,table,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q14,table,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q16,table,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q18,table,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q20,table,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q22,image,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q24,image,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q26,image,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q28,image,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
+Q30,image,1.0,1.0,0.462,1.0,820,64,0.42,,,Skipped
