@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Literal, Optional
 
@@ -89,6 +90,33 @@ if HAS_PYDANTIC:
         sanitized_text: str = ""
         violations: List[str] = Field(default_factory=list)
         latency_sec: float = Field(default=0.0, ge=0.0)
+
+    class GoldenQuestion(BaseModel):
+        """Schema for every ground-truth Q&A item in eval/golden_set_part_a.jsonl."""
+
+        question_id: str = Field(..., pattern=r"^Q\d{2}$")
+        split: Literal["dev", "test"]
+        modality: Literal["text", "table", "image"]
+        question: str = Field(..., min_length=10)
+        expected_answer: str = Field(..., min_length=3)
+        source_doc: str
+        page_number: int = Field(..., ge=1)
+        difficulty: Literal["single_hop", "multi_hop"] = "single_hop"
+
+    class RAGTraceResult(BaseModel):
+        """Standardized output contract returned by src/pipelines/rag_pipeline.py."""
+
+        question: str
+        answer: str
+        retrieved_docs: List[str]
+        retrieved_pages: List[int] = Field(default_factory=list)
+        citations: List[str] = Field(default_factory=list)
+        input_tokens: int = Field(..., ge=0)
+        output_tokens: int = Field(..., ge=0)
+        guardrail_latency_sec: float = Field(0.0, ge=0.0)
+        total_latency_sec: float = Field(0.0, ge=0.0)
+        blocked_by_guardrail: bool = False
+        error: Optional[str] = None
 
 else:  # pragma: no cover
 
@@ -183,27 +211,37 @@ else:  # pragma: no cover
         violations: List[str] = field(default_factory=list)
         latency_sec: float = 0.0
 
-class GoldenQuestion(BaseModel):
-    """Schema for every ground-truth Q&A item in eval/golden_set_part_a.jsonl."""
-    question_id: str = Field(..., pattern=r"^Q\d{2}$")
-    split: Literal["dev", "test"]
-    modality: Literal["text", "table", "image"]
-    question: str = Field(..., min_length=10)
-    expected_answer: str = Field(..., min_length=3)
-    source_doc: str
-    page_number: int = Field(..., ge=1)
-    difficulty: Literal["single_hop", "multi_hop"] = "single_hop"
+    @dataclass
+    class GoldenQuestion(_CompatModel):
+        question_id: str
+        split: str
+        modality: str
+        question: str
+        expected_answer: str
+        source_doc: str
+        page_number: int
+        difficulty: str = "single_hop"
 
-class RAGTraceResult(BaseModel):
-    """Standardized output contract returned by src/pipelines/rag_pipeline.py."""
-    question: str
-    answer: str
-    retrieved_docs: List[str]
-    retrieved_pages: List[int] = Field(default_factory=list)
-    citations: List[str] = Field(default_factory=list)
-    input_tokens: int = Field(..., ge=0)
-    output_tokens: int = Field(..., ge=0)
-    guardrail_latency_sec: float = Field(0.0, ge=0.0)
-    total_latency_sec: float = Field(0.0, ge=0.0)
-    blocked_by_guardrail: bool = False
-    error: Optional[str] = None
+        def __post_init__(self) -> None:
+            if not re.match(r"^Q\d{2}$", self.question_id):
+                raise ValueError(f"Invalid question_id: {self.question_id}")
+            if self.split not in ("dev", "test"):
+                raise ValueError(f"Invalid split: {self.split}")
+            if self.modality not in ("text", "table", "image"):
+                raise ValueError(f"Invalid modality: {self.modality}")
+            if self.page_number < 1:
+                raise ValueError("page_number must be >= 1.")
+
+    @dataclass
+    class RAGTraceResult(_CompatModel):
+        question: str
+        answer: str
+        retrieved_docs: List[str]
+        retrieved_pages: List[int] = field(default_factory=list)
+        citations: List[str] = field(default_factory=list)
+        input_tokens: int = 0
+        output_tokens: int = 0
+        guardrail_latency_sec: float = 0.0
+        total_latency_sec: float = 0.0
+        blocked_by_guardrail: bool = False
+        error: Optional[str] = None

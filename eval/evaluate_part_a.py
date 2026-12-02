@@ -2,18 +2,35 @@ import argparse
 import csv
 import json
 import os
+import re
 import statistics
 import sys
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-import tiktoken
-from openai import OpenAI
-from pypdf import PdfReader
-from pptx import Presentation
+try:
+    import tiktoken  # type: ignore
+except ImportError:  # pragma: no cover
+    tiktoken = None
+
+try:
+    from openai import OpenAI  # type: ignore
+except ImportError:  # pragma: no cover
+    OpenAI = None
+
+try:
+    from pypdf import PdfReader  # type: ignore
+except ImportError:  # pragma: no cover
+    PdfReader = None
+
+try:
+    from pptx import Presentation  # type: ignore
+except ImportError:  # pragma: no cover
+    Presentation = None
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
+from src.ingestion.multimodal_parser import estimate_tokens
 from src.schemas import GoldenQuestion, RAGTraceResult
 
 GOLDEN_PATH = Path("eval/golden_set_part_a.jsonl")
@@ -59,9 +76,13 @@ def load_and_validate_golden(split: str = "all") -> List[GoldenQuestion]:
 def extract_raw_doc_text(file_path: Path) -> str:
     suffix = file_path.suffix.lower()
     if suffix == ".pdf":
+        if PdfReader is None:
+            raise ImportError("pypdf is required to extract raw PDF text.")
         reader = PdfReader(str(file_path))
         return "\n".join((page.extract_text() or "") for page in reader.pages)
     if suffix == ".pptx":
+        if Presentation is None:
+            raise ImportError("python-pptx is required to extract raw PPTX text.")
         prs = Presentation(str(file_path))
         chunks = []
         for slide in prs.slides:
@@ -77,7 +98,7 @@ def extract_raw_doc_text(file_path: Path) -> str:
 
 def compute_naive_baseline_tokens(corpus_dir: str = "data/raw_corpus", top_k_docs: int = 3) -> Dict[str, Any]:
     """Calculates average tokens if top_k full documents were sent directly without chunking/OCR filtering."""
-    enc = tiktoken.get_encoding("cl100k_base")
+    enc = tiktoken.get_encoding("cl100k_base") if tiktoken is not None else None
     root = Path(corpus_dir)
     if not root.exists():
         return {"corpus_files_scanned": 0, "naive_avg_input_tokens": 14500.0, "note": "Fallback estimate (corpus dir not found)"}
@@ -86,7 +107,7 @@ def compute_naive_baseline_tokens(corpus_dir: str = "data/raw_corpus", top_k_doc
     for f in sorted(root.rglob("*")):
         if f.suffix.lower() in {".pdf", ".pptx"}:
             text = extract_raw_doc_text(f)
-            doc_tokens.append(len(enc.encode(text)))
+            doc_tokens.append(len(enc.encode(text)) if enc is not None else estimate_tokens(text))
 
     if not doc_tokens:
         return {"corpus_files_scanned": 0, "naive_avg_input_tokens": 14500.0, "note": "No PDF/PPTX files found"}
@@ -111,6 +132,8 @@ def llm_as_judge_score(
     api_key: str = "ollama",
 ) -> Dict[str, Any]:
     """Reference-free judge scoring Faithfulness (1-5) and Relevance/Completeness (1-5)."""
+    if OpenAI is None:
+        return {"judge_faithfulness": 0, "judge_relevance": 0, "judge_reason": "Judge unavailable: openai package not installed"}
     client = OpenAI(base_url=base_url, api_key=api_key)
     prompt = (
         "You are an impartial RAG evaluation judge. Score the assistant's answer strictly on two criteria (1 to 5):\n"
@@ -156,7 +179,83 @@ def compute_retrieval_metrics(retrieved_docs: List[str], expected_doc: str, k: i
     top_k = retrieved_docs[:k]
     recall = 1.0 if expected_doc in top_k else 0.0
     mrr = 1.0 / (top_k.index(expected_doc) + 1) if expected_doc in top_k else 0.0
-    return {"recall_at_5": recall, "mrr": mrr}
+    return {"recall_at_k": recall, "recall_at_5": recall, "mrr": mrr}
+
+
+def reference_free_faithfulness_score(answer: str, expected_keywords: List[str] | None = None) -> float:
+    """Lightweight reference-free rubric checking citation presence and keyword grounding."""
+    has_citation = bool(re.search(r"\[[^\]]+,\s*p\.\d+\]", answer))
+    if not expected_keywords:
+        return 1.0 if has_citation and "insufficient evidence" not in answer.lower() else 0.0
+    ans_low = answer.lower()
+    hits = sum(1 for kw in expected_keywords if kw.lower() in ans_low)
+    kw_ratio = hits / len(expected_keywords)
+    return round(0.5 * (1.0 if has_citation else 0.0) + 0.5 * kw_ratio, 3)
+
+
+def benchmark_pipeline(pipeline: Any, golden_path: str, consistency_runs: int = 5) -> Dict[str, Any]:
+    """Run local fixture/pipeline smoke benchmark across >=5 consistency runs."""
+    cases = [
+        json.loads(line)
+        for line in Path(golden_path).read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    if not cases:
+        raise ValueError(f"Golden set is empty: {golden_path}")
+
+    latencies: List[float] = []
+    guardrail_latencies: List[float] = []
+    recalls: List[float] = []
+    mrrs: List[float] = []
+    in_tokens: List[int] = []
+    out_tokens: List[int] = []
+    consistency_scores: List[float] = []
+    faithfulness_scores: List[float] = []
+
+    for case_idx, case in enumerate(cases):
+        q, expected_src = case["question"], case["source_doc"]
+        run_answers: List[str] = []
+        run_sources: List[tuple[str, ...]] = []
+
+        for r in range(consistency_runs):
+            t0 = time.perf_counter()
+            res = pipeline.run(q, session_id=f"eval_{case_idx}_{r}", use_cache=False)
+            latencies.append(time.perf_counter() - t0)
+            guardrail_latencies.append(float(res.get("guardrail_sec", 0.0)))
+            run_answers.append(res["answer"].strip())
+            run_sources.append(tuple(res["retrieved_docs"]))
+            if r == 0:
+                m = compute_retrieval_metrics(res["retrieved_docs"], expected_src)
+                recalls.append(m["recall_at_5"])
+                mrrs.append(m["mrr"])
+                in_tokens.append(int(res["input_tokens"]))
+                out_tokens.append(int(res["output_tokens"]))
+                faithfulness_scores.append(
+                    reference_free_faithfulness_score(res["answer"], case.get("expected_keywords"))
+                )
+
+        same_ans = sum(1 for a in run_answers if a == run_answers[0]) / consistency_runs
+        same_ret = sum(1 for s in run_sources if s == run_sources[0]) / consistency_runs
+        consistency_scores.append((same_ans + same_ret) / 2.0)
+
+    lat_sorted = sorted(latencies)
+    p50 = statistics.median(lat_sorted)
+    p95 = lat_sorted[min(len(lat_sorted) - 1, int(0.95 * len(lat_sorted)))]
+    max_guardrail = max(guardrail_latencies) if guardrail_latencies else 0.0
+
+    return {
+        "total_queries": len(cases),
+        "consistency_runs_per_query": consistency_runs,
+        "recall_at_5": round(statistics.mean(recalls), 3),
+        "mrr": round(statistics.mean(mrrs), 3),
+        "avg_faithfulness": round(statistics.mean(faithfulness_scores), 3),
+        "p50_latency_sec": round(p50, 6),
+        "p95_latency_sec": round(p95, 6),
+        "max_guardrail_sec": round(max_guardrail, 6),
+        "avg_input_tokens": round(statistics.mean(in_tokens), 1),
+        "avg_output_tokens": round(statistics.mean(out_tokens), 1),
+        "consistency_rate": round(statistics.mean(consistency_scores), 3),
+    }
 
 
 def run_benchmark(

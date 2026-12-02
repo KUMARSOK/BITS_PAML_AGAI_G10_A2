@@ -2,20 +2,32 @@
 
 from __future__ import annotations
 
+import sys
+import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from eval.evaluate_part_a import benchmark_pipeline, compute_retrieval_metrics
+from eval.evaluate_part_a import (
+    benchmark_pipeline,
+    compute_retrieval_metrics,
+    load_and_validate_golden,
+)
 from src.config import load_app_config
 from src.ingestion.multimodal_parser import MultimodalParser
-from src.pipelines.rag_pipeline import MultimodalRAGPipeline
+from src.pipelines.rag_pipeline import MultimodalRAGPipeline, OpenAICompatibleGenerator
 from src.prompting.optimizer import SelfImprovingPromptOptimizer
-from src.schemas import DocumentChunk
+from src.retrieval.hybrid_store import (
+    HybridMultimodalStore,
+    _build_chroma_where,
+    build_sentence_transformer_embed_fn,
+)
+from src.schemas import DocumentChunk, RAGTraceResult
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SAMPLE_CORPUS = REPO_ROOT / "tests" / "fixtures" / "sample_corpus"
-GOLDEN_SET = REPO_ROOT / "eval" / "golden_set_part_a.jsonl"
+SAMPLE_GOLDEN_SET = REPO_ROOT / "tests" / "fixtures" / "sample_golden_set.jsonl"
 
 
 class TestPartAPipeline(unittest.TestCase):
@@ -98,13 +110,144 @@ class TestPartAPipeline(unittest.TestCase):
         self.assertEqual(m["recall_at_k"], 1.0)
         self.assertEqual(m["mrr"], 0.5)
 
-        summary = benchmark_pipeline(self.pipeline, str(GOLDEN_SET), consistency_runs=5)
+        summary = benchmark_pipeline(self.pipeline, str(SAMPLE_GOLDEN_SET), consistency_runs=5)
         self.assertEqual(summary["total_queries"], 3)
         self.assertEqual(summary["consistency_runs_per_query"], 5)
         self.assertGreaterEqual(summary["recall_at_5"], 0.66)
         self.assertLess(summary["p95_latency_sec"], 90.0)
         self.assertLess(summary["max_guardrail_sec"], 6.0)
         self.assertEqual(summary["consistency_rate"], 1.0)
+
+    def test_m4_trace_and_golden_schema_contract(self) -> None:
+        trace = self.pipeline.run_trace(
+            "What is the maximum allowed P95 end-to-end latency for Part A?",
+            session_id="trace_s1",
+            use_cache=False,
+        )
+        self.assertIsInstance(trace, RAGTraceResult)
+        self.assertFalse(trace.blocked_by_guardrail)
+        self.assertIn("architecture_overview.md", trace.retrieved_docs)
+        self.assertTrue(trace.citations)
+        self.assertGreater(trace.input_tokens, 0)
+
+        golden_items = load_and_validate_golden(split="all")
+        self.assertEqual(len(golden_items), 30)
+
+    def test_sentence_transformer_embedder_lazy_loading(self) -> None:
+        calls: list[tuple[str, list[str]]] = []
+
+        class FakeSentenceTransformer:
+            def __init__(self, model_name: str) -> None:
+                self.model_name = model_name
+
+            def encode(self, texts, batch_size=32, normalize_embeddings=True, show_progress_bar=False):
+                calls.append((self.model_name, list(texts)))
+                return [[1.0, 0.0] if "latency" in t.lower() else [0.0, 1.0] for t in texts]
+
+        fake_mod = types.SimpleNamespace(SentenceTransformer=FakeSentenceTransformer)
+        with patch.dict(sys.modules, {"sentence_transformers": fake_mod}):
+            embed_fn = build_sentence_transformer_embed_fn("sentence-transformers/all-MiniLM-L6-v2")
+            self.assertEqual(calls, [])
+            vecs_a = embed_fn(["P95 latency under 90s"])
+            vecs_b = embed_fn(["Table benchmark"])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(vecs_a, [[1.0, 0.0]])
+        self.assertEqual(vecs_b, [[0.0, 1.0]])
+
+    def test_chroma_persistence_where_filter_and_reload(self) -> None:
+        class FakeCollection:
+            def __init__(self) -> None:
+                self.records: dict[str, dict[str, object]] = {}
+
+            def upsert(self, ids, documents, embeddings, metadatas) -> None:
+                for cid, doc, emb, meta in zip(ids, documents, embeddings, metadatas):
+                    self.records[cid] = {"doc": doc, "emb": emb, "meta": meta}
+
+            def get(self, include=None):
+                ids = list(self.records.keys())
+                return {
+                    "ids": ids,
+                    "documents": [self.records[i]["doc"] for i in ids],
+                    "metadatas": [self.records[i]["meta"] for i in ids],
+                }
+
+            def query(self, query_embeddings, n_results=5, where=None):
+                q = query_embeddings[0]
+                matched = []
+                for cid, rec in self.records.items():
+                    meta = rec["meta"]
+                    if where and "$and" in where:
+                        ok = True
+                        for clause in where["$and"]:
+                            k, v = next(iter(clause.items()))
+                            if isinstance(v, dict) and "$nin" in v and meta.get(k) in v["$nin"]:
+                                ok = False
+                            elif not isinstance(v, dict) and meta.get(k) != v:
+                                ok = False
+                        if not ok:
+                            continue
+                    emb = rec["emb"]
+                    cos = sum(a * b for a, b in zip(q, emb))
+                    matched.append((1.0 - cos, cid))
+                matched.sort()
+                top = matched[:n_results]
+                return {"ids": [[cid for _, cid in top]], "distances": [[dist for dist, _ in top]]}
+
+        class FakeChromaClient:
+            def __init__(self) -> None:
+                self.collections: dict[str, FakeCollection] = {}
+
+            def get_or_create_collection(self, name: str, metadata=None):
+                return self.collections.setdefault(name, FakeCollection())
+
+        where = _build_chroma_where({"modality": "table"}, ("restricted",))
+        self.assertEqual(where, {"$and": [{"sensitivity": {"$nin": ["restricted"]}}, {"modality": "table"}]})
+
+        client = FakeChromaClient()
+        chunks = MultimodalParser().parse_directory(SAMPLE_CORPUS)
+        store = HybridMultimodalStore(chroma_client=client, collection_name="test_col")
+        indexed = store.index_chunks(chunks)
+        self.assertEqual(indexed, len(chunks))
+
+        reloaded = HybridMultimodalStore(chroma_client=client, collection_name="test_col")
+        self.assertEqual(reloaded.load_from_chroma(), len(chunks))
+        hits = reloaded.search("512 BGE", top_k=3, filters={"modality": "table"})
+        self.assertTrue(hits)
+        self.assertEqual(hits[0].chunk.modality, "table")
+
+    def test_openai_compatible_generator_and_fallback(self) -> None:
+        recorded: dict[str, object] = {}
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                recorded.update(kwargs)
+                msg = types.SimpleNamespace(content="P95 latency must stay under 90s [architecture_overview.md, p.1].")
+                return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)])
+
+        fake_client = types.SimpleNamespace(chat=types.SimpleNamespace(completions=FakeCompletions()))
+        gen = OpenAICompatibleGenerator(model_name="qwen2.5:7b", temperature=0.0, max_tokens=256, client=fake_client)
+        self.assertEqual(gen("anything", [], {"system": "s", "user": "u"}), "Insufficient evidence in the indexed corpus.")
+
+        pipeline = MultimodalRAGPipeline(self.config, store=self.pipeline.store, generator_fn=gen)
+        trace = pipeline.run_trace("What is the maximum allowed P95 end-to-end latency for Part A?", use_cache=False)
+        self.assertFalse(trace.blocked_by_guardrail)
+        self.assertIn("architecture_overview.md", trace.answer)
+        self.assertEqual(recorded["model"], "qwen2.5:7b")
+        self.assertEqual(recorded["temperature"], 0.0)
+
+        class BrokenCompletions:
+            def create(self, **kwargs):
+                raise RuntimeError("Ollama offline")
+
+        broken_client = types.SimpleNamespace(chat=types.SimpleNamespace(completions=BrokenCompletions()))
+        fallback_gen = OpenAICompatibleGenerator(client=broken_client, fallback_to_extractive=True)
+        hits = self.pipeline.store.search("90 seconds P95 latency", top_k=2)
+        fb_answer = fallback_gen("What is P95 latency?", hits, {"system": "s", "user": "u"})
+        self.assertIn("architecture_overview.md", fb_answer)
+
+        strict_gen = OpenAICompatibleGenerator(client=broken_client, fallback_to_extractive=False)
+        with self.assertRaises(RuntimeError):
+            strict_gen("What is P95 latency?", hits, {"system": "s", "user": "u"})
 
 
 if __name__ == "__main__":
