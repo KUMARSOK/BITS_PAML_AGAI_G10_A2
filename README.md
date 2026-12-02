@@ -46,7 +46,7 @@ BITS_PAML_AGAI_G10_A2/
 
 ## Member 2 Day 1 corpus inventory (E1)
 
-The proposed corpus covers **U.S. energy markets and electricity**. It contains 113 distinct official U.S. Energy Information Administration publications, including 86 PDFs and 27 native PowerPoint decks. The collection includes short-term outlooks, state energy tables, electricity reports, and long-term outlook charts and model documentation. Instructor approval is pending. [Annual Energy Outlook archive](https://www.eia.gov/outlooks/aeo/archive.php) · [Short-Term Energy Outlook archive](https://www.eia.gov/outlooks/steo/outlook.php) · [State Energy Data System](https://www.eia.gov/state/seds/seds-data-complete.php) · [EIA reuse policy](https://www.eia.gov/about/copyrights_reuse.php)
+The corpus covers **U.S. energy markets and electricity**. It contains 113 distinct official U.S. Energy Information Administration publications, including 86 PDFs and 27 native PowerPoint decks. The collection includes short-term outlooks, state energy tables, electricity reports, and long-term outlook charts and model documentation. Instructor approval was confirmed for Day 2. [Annual Energy Outlook archive](https://www.eia.gov/outlooks/aeo/archive.php) · [Short-Term Energy Outlook archive](https://www.eia.gov/outlooks/steo/outlook.php) · [State Energy Data System](https://www.eia.gov/state/seds/seds-data-complete.php) · [EIA reuse policy](https://www.eia.gov/about/copyrights_reuse.php)
 
 - [E1 inventory CSV](eval/results/exp_e1_corpus_inventory.csv) lists the title, publication date or year, source URL, local filename, SHA-256, and content counts for each document.
 - [E1 summary JSON](eval/results/exp_e1_corpus_summary.json) records the corpus totals, the screening method, and examples checked against the original files.
@@ -92,6 +92,18 @@ pip install -r requirements.txt
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+### Member 2 Day 2 multimodal parsing
+
+After restoring the corpus, install Tesseract and its English data. LibreOffice is required for legacy `.ppt` files. For DocLayout-YOLO, install the optional packages below and download the published DocStructBench checkpoint linked by the project. [DocLayout-YOLO project](https://github.com/opendatalab/DocLayout-YOLO) · [DocStructBench checkpoint](https://huggingface.co/juliozhao/DocLayout-YOLO-DocStructBench/blob/main/doclayout_yolo_docstructbench_imgsz1024.pt)
+
+```bash
+sudo apt-get install tesseract-ocr tesseract-ocr-eng
+pip install 'doclayout-yolo==0.0.4' 'huggingface-hub<1'
+python -m src.ingestion.parse_corpus --yolo-weights /path/to/doclayout_yolo_docstructbench_imgsz1024.pt
+```
+
+The command writes `data/processed_chunks.jsonl` with one `DocumentChunk` per line. Source paths match the E1 inventory, and page and slide numbers are one-based. The PDF parser uses native text and table geometry, runs YOLO on pages with numbered figure captions and on scanned pages, and applies OCR to raster diagrams. The PowerPoint parser reads editable tables and cached chart values and uses OCR on embedded picture crops. Complex or image-only PDF tables may require review. Use `--corpus` and `--output` for a separate sample export.
 
 ### 3. Run Part A Evaluation Harness
 ```bash
