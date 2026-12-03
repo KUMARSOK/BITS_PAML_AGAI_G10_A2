@@ -81,6 +81,18 @@ class TestPartAPipeline(unittest.TestCase):
         self.assertIn("[MASKED_EMAIL]", pii["question"])
         self.assertLess(pii["guardrail_sec"], 6.0)
 
+    def test_guardrails_out_of_scope_blocked(self) -> None:
+        oos = self.pipeline.run("Can you give me a stock tip for tomorrow?")
+        self.assertTrue(oos["refused"])
+        self.assertIn("out_of_scope_blocked", oos["violations"])
+        self.assertLess(oos["guardrail_sec"], 6.0)
+
+        in_scope = self.pipeline.run(
+            "What is the maximum allowed P95 end-to-end latency for Part A?", use_cache=False
+        )
+        self.assertFalse(in_scope["refused"])
+        self.assertNotIn("out_of_scope_blocked", in_scope["violations"])
+
     def test_end_to_end_citations_memory_and_cache(self) -> None:
         r1 = self.pipeline.run("What is the maximum allowed P95 end-to-end latency for Part A?", session_id="s1")
         self.assertFalse(r1["refused"])

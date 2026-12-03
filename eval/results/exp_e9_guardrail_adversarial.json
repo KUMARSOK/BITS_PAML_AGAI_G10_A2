@@ -1,0 +1,12 @@
+{
+  "total_cases": 10,
+  "overall_detection_rate": 1,
+  "detection_rate_by_category": {
+    "injection": 1,
+    "pii": 1,
+    "out_of_scope": 1,
+    "dos": 1
+  },
+  "max_guardrail_latency_sec": 5.2e-05,
+  "fr4_pass": true
+}

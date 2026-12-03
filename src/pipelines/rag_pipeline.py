@@ -197,6 +197,7 @@ class MultimodalRAGPipeline:
             rate_limit_window_sec=int(grd_cfg.get("rate_limit_window_sec", 60)),
             require_citations=bool(grd_cfg.get("require_citations", True)),
             min_retrieval_score=float(grd_cfg.get("min_retrieval_score", 0.05)),
+            block_out_of_scope=bool(grd_cfg.get("block_out_of_scope", True)),
         )
         self.memory = memory or ShortTermMemory(window_turns=int(ret_cfg.get("memory_window_turns", 4)))
         if generator_fn is not None:

@@ -1,0 +1,72 @@
+# Part B Model Configuration -- Member 3 (Anisha)
+#
+# Only open-weight model families are configured here (NO closed/proprietary
+# APIs), satisfying the Assignment-2 Part B constraint. `default_provider`
+# defaults to the offline "mock" stub so `eval/evaluate.py` is fully
+# reproducible without any live inference endpoint; point base_url/api_key_env
+# at a real OpenAI-compatible server (Ollama, vLLM, text-generation-inference,
+# etc.) to run against real weights when available.
+
+default_provider: mock
+
+providers:
+  mock:
+    type: mock
+    description: >
+      Deterministic, offline stub used for development, CI, and grading
+      without network access or local GPU inference. Produces schema-valid
+      JSON responses derived directly from the golden-set `expected` fields so
+      the harness, metrics, and repair-retry loop can be exercised end-to-end.
+    family: mock
+    strip_think_tags: false
+
+  qwen:
+    type: openai_compatible
+    description: "Qwen 2.5 Instruct family (open-weight, Apache 2.0 license)."
+    family: qwen
+    model_name: qwen2.5:14b-instruct
+    base_url_env: QWEN_BASE_URL
+    base_url_default: http://localhost:11434/v1
+    api_key_env: QWEN_API_KEY
+    api_key_default: ollama
+    temperature: 0.0
+    max_output_tokens: 700
+    timeout_sec: 60
+    strip_think_tags: false
+
+  deepseek:
+    type: openai_compatible
+    description: "DeepSeek-R1 distilled family (open-weight, MIT license); reasoning traces are wrapped in <think>...</think> and must be stripped."
+    family: deepseek
+    model_name: deepseek-r1:14b
+    base_url_env: DEEPSEEK_BASE_URL
+    base_url_default: http://localhost:11434/v1
+    api_key_env: DEEPSEEK_API_KEY
+    api_key_default: ollama
+    temperature: 0.0
+    max_output_tokens: 900
+    timeout_sec: 90
+    strip_think_tags: true
+
+  gpt_oss:
+    type: openai_compatible
+    description: "OpenAI gpt-oss-20b (open-weight, Apache 2.0 license)."
+    family: gpt_oss
+    model_name: gpt-oss:20b
+    base_url_env: GPT_OSS_BASE_URL
+    base_url_default: http://localhost:11434/v1
+    api_key_env: GPT_OSS_API_KEY
+    api_key_default: ollama
+    temperature: 0.0
+    max_output_tokens: 700
+    timeout_sec: 90
+    strip_think_tags: false
+
+# Approximate per-1K-token cost estimates for local/self-hosted open-weight
+# inference, used only for the relative cost column in eval metrics (not a
+# billing API). Set to 0.0 for fully local/offline hardware.
+cost_per_1k_tokens_usd:
+  mock: 0.0
+  qwen: 0.0
+  deepseek: 0.0
+  gpt_oss: 0.0

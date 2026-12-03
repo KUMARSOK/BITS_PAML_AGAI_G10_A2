@@ -1,0 +1,27 @@
+{
+  "initial_score": 0.4,
+  "best_score": 0.444,
+  "best_instruction": "Answer strictly from retrieved context with [source, p.page] citations. Ensure every numerical value, table cell, and diagram label includes [source, p.page]. Prefer exact table rows and OCR figure captions when the query mentions charts, metrics, or tables. Refuse explicitly if retrieved chunks do not directly substantiate the answer.",
+  "iterations": [
+    {
+      "iteration": 1,
+      "prompt_instruction": "Answer strictly from retrieved context with [source, p.page] citations. Ensure every numerical value, table cell, and diagram label includes [source, p.page].",
+      "dev_score": 0.4,
+      "feedback": "Iteration 1: score=0.4000 (kept)"
+    },
+    {
+      "iteration": 2,
+      "prompt_instruction": "Answer strictly from retrieved context with [source, p.page] citations. Ensure every numerical value, table cell, and diagram label includes [source, p.page]. Prefer exact table rows and OCR figure captions when the query mentions charts, metrics, or tables.",
+      "dev_score": 0.4,
+      "feedback": "Iteration 2: score=0.4000 (kept)"
+    },
+    {
+      "iteration": 3,
+      "prompt_instruction": "Answer strictly from retrieved context with [source, p.page] citations. Ensure every numerical value, table cell, and diagram label includes [source, p.page]. Prefer exact table rows and OCR figure captions when the query mentions charts, metrics, or tables. Refuse explicitly if retrieved chunks do not directly substantiate the answer.",
+      "dev_score": 0.444,
+      "feedback": "Iteration 3: score=0.4440 (kept)"
+    }
+  ],
+  "split": "dev",
+  "improvement_pct": 11.0
+}
