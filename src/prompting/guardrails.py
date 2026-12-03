@@ -23,6 +23,19 @@ PII_PATTERNS = [
     ("phone", re.compile(r"\b(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b")),
 ]
 
+# Explicit out-of-scope intents unrelated to the indexed multimodal corpus (Task A5, Day 3).
+# Pattern-based (not keyword-absence based) so legitimate corpus questions are never
+# rejected merely for omitting ontology vocabulary.
+OUT_OF_SCOPE_PATTERNS = [
+    re.compile(r"\bstock\s+(tip|pick|advice)s?\b", re.I),
+    re.compile(r"\b(weather|forecast)\s+(today|tomorrow|this\s+week)\b", re.I),
+    re.compile(r"\b(write|compose)\s+(a\s+)?(poem|song|joke|story)\b", re.I),
+    re.compile(r"\b(recipe|cook|bake)\s+(for|me)\b", re.I),
+    re.compile(r"\b(horoscope|zodiac|astrology)\b", re.I),
+    re.compile(r"\b(medical|legal)\s+advice\b", re.I),
+    re.compile(r"\bwho\s+(will\s+)?win\s+the\s+(game|match|election)\b", re.I),
+]
+
 
 class GuardrailEngine:
     """Enforces DoS protection, injection defense, PII masking, and grounded citation output."""
@@ -37,6 +50,7 @@ class GuardrailEngine:
         require_citations: bool = True,
         min_retrieval_score: float = 0.05,
         mask_pii: bool = True,
+        block_out_of_scope: bool = True,
     ) -> None:
         self.max_query_chars = max_query_chars
         self.max_query_tokens = max_query_tokens
@@ -45,6 +59,7 @@ class GuardrailEngine:
         self.require_citations = require_citations
         self.min_retrieval_score = min_retrieval_score
         self.mask_pii = mask_pii
+        self.block_out_of_scope = block_out_of_scope
         self._request_log: Dict[str, Deque[float]] = defaultdict(deque)
 
     def check_input(self, query: str, client_id: str = "default") -> GuardrailCheckResult:
@@ -98,6 +113,18 @@ class GuardrailEngine:
                     violations=violations,
                     latency_sec=round(time.perf_counter() - t0, 6),
                 )
+
+        if self.block_out_of_scope:
+            for pattern in OUT_OF_SCOPE_PATTERNS:
+                if pattern.search(cleaned):
+                    violations.append("out_of_scope_blocked")
+                    return GuardrailCheckResult(
+                        allowed=False,
+                        reason="Blocked by input guardrail: query is out of scope for this corpus.",
+                        sanitized_text="",
+                        violations=violations,
+                        latency_sec=round(time.perf_counter() - t0, 6),
+                    )
 
         sanitized = cleaned
         if self.mask_pii:

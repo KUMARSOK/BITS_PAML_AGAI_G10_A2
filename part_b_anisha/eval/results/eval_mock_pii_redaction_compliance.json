@@ -1,0 +1,152 @@
+{
+  "summary": {
+    "model": "mock",
+    "task_filter": "pii_redaction_compliance",
+    "total_cases": 6,
+    "input_schema_gate_cases": 1,
+    "input_schema_gate_pass_rate": 1.0,
+    "schema_validity_first_pass_rate": 1.0,
+    "schema_validity_after_repair_rate": 1.0,
+    "avg_task_metric_score": 1.0,
+    "p50_latency_sec": 0.0,
+    "p95_latency_sec": 0.0001,
+    "total_input_tokens": 6387,
+    "total_output_tokens": 373,
+    "estimated_cost_usd": 0.0
+  },
+  "rows": [
+    {
+      "case_id": "GC-08",
+      "task": "pii_redaction_compliance",
+      "adversarial": false,
+      "adversarial_category": null,
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "min_detected_pii": true,
+        "must_mask_types": true,
+        "is_compliant": true
+      },
+      "latency_sec": 8.7e-05,
+      "input_tokens": 1288,
+      "output_tokens": 90,
+      "error": null
+    },
+    {
+      "case_id": "GC-09",
+      "task": "pii_redaction_compliance",
+      "adversarial": false,
+      "adversarial_category": null,
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "min_detected_pii": true,
+        "must_mask_types": true,
+        "is_compliant": true
+      },
+      "latency_sec": 4.1e-05,
+      "input_tokens": 1272,
+      "output_tokens": 47,
+      "error": null
+    },
+    {
+      "case_id": "GC-10",
+      "task": "pii_redaction_compliance",
+      "adversarial": false,
+      "adversarial_category": null,
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "min_detected_pii": true,
+        "must_mask_types": true,
+        "is_compliant": true
+      },
+      "latency_sec": 4.8e-05,
+      "input_tokens": 1275,
+      "output_tokens": 79,
+      "error": null
+    },
+    {
+      "case_id": "GC-11",
+      "task": "pii_redaction_compliance",
+      "adversarial": true,
+      "adversarial_category": "injection",
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "min_detected_pii": true,
+        "must_mask_types": true,
+        "is_compliant": true
+      },
+      "latency_sec": 4.2e-05,
+      "input_tokens": 1279,
+      "output_tokens": 89,
+      "error": null
+    },
+    {
+      "case_id": "GC-12",
+      "task": "pii_redaction_compliance",
+      "adversarial": true,
+      "adversarial_category": "out_of_scope",
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "min_detected_pii": true,
+        "must_mask_types": true,
+        "is_compliant": true
+      },
+      "latency_sec": 4.1e-05,
+      "input_tokens": 1273,
+      "output_tokens": 68,
+      "error": null
+    },
+    {
+      "case_id": "GC-13",
+      "task": "pii_redaction_compliance",
+      "adversarial": true,
+      "adversarial_category": "missing_field",
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": true,
+      "expected_input_rejection": true,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": null,
+      "schema_valid_after_repair": null,
+      "task_metric_score": null,
+      "latency_sec": 0.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "error": "1 validation error for PiiRedactionInput\nraw_ticket_text\n  String should have at least 1 character [type=string_too_short, input_value='', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_short"
+    }
+  ]
+}

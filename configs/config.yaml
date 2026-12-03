@@ -42,6 +42,7 @@ guardrails:
   max_guardrail_latency_sec: 6.0
   require_citations: true
   min_retrieval_score: 0.05
+  block_out_of_scope: true
   sensitivity_blocklist:
     - restricted
     - confidential_pii

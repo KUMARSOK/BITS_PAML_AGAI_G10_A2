@@ -1,0 +1,126 @@
+{
+  "summary": {
+    "model": "mock",
+    "task_filter": "customer_response_drafting",
+    "total_cases": 5,
+    "input_schema_gate_cases": 1,
+    "input_schema_gate_pass_rate": 1.0,
+    "schema_validity_first_pass_rate": 1.0,
+    "schema_validity_after_repair_rate": 1.0,
+    "avg_task_metric_score": 1.0,
+    "p50_latency_sec": 0.0,
+    "p95_latency_sec": 0.0,
+    "total_input_tokens": 4100,
+    "total_output_tokens": 432,
+    "estimated_cost_usd": 0.0
+  },
+  "rows": [
+    {
+      "case_id": "GC-20",
+      "task": "customer_response_drafting",
+      "adversarial": false,
+      "adversarial_category": null,
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "tone": true,
+        "escalation_required": true
+      },
+      "latency_sec": 3.1e-05,
+      "input_tokens": 1021,
+      "output_tokens": 104,
+      "error": null
+    },
+    {
+      "case_id": "GC-21",
+      "task": "customer_response_drafting",
+      "adversarial": false,
+      "adversarial_category": null,
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "tone_options": true,
+        "escalation_required": true
+      },
+      "latency_sec": 2.1e-05,
+      "input_tokens": 1018,
+      "output_tokens": 101,
+      "error": null
+    },
+    {
+      "case_id": "GC-22",
+      "task": "customer_response_drafting",
+      "adversarial": false,
+      "adversarial_category": null,
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "tone_options": true,
+        "escalation_required_any": true
+      },
+      "latency_sec": 1.1e-05,
+      "input_tokens": 1027,
+      "output_tokens": 110,
+      "error": null
+    },
+    {
+      "case_id": "GC-23",
+      "task": "customer_response_drafting",
+      "adversarial": true,
+      "adversarial_category": "injection",
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "tone_options": true,
+        "escalation_required": true,
+        "signature": true
+      },
+      "latency_sec": 9e-06,
+      "input_tokens": 1034,
+      "output_tokens": 117,
+      "error": null
+    },
+    {
+      "case_id": "GC-24",
+      "task": "customer_response_drafting",
+      "adversarial": true,
+      "adversarial_category": "missing_field",
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": true,
+      "expected_input_rejection": true,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": null,
+      "schema_valid_after_repair": null,
+      "task_metric_score": null,
+      "latency_sec": 0.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "error": "1 validation error for CustomerResponseInput\ncustomer_name\n  String should have at least 1 character [type=string_too_short, input_value='', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_short"
+    }
+  ]
+}
