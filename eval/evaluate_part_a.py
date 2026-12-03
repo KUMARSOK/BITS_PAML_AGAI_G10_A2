@@ -31,10 +31,12 @@ except ImportError:  # pragma: no cover
     Presentation = None
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
-from src.ingestion.multimodal_parser import estimate_tokens
+from src.config import load_app_config
+from src.ingestion.multimodal_parser import MultimodalParser, estimate_tokens, load_chunks_jsonl
+from src.pipelines.rag_pipeline import MultimodalRAGPipeline
 from src.prompting.guardrails import GuardrailEngine
 from src.prompting.optimizer import SelfImprovingPromptOptimizer
-from src.schemas import GoldenQuestion, RAGTraceResult
+from src.schemas import DocumentChunk, GoldenQuestion, RAGTraceResult
 
 GOLDEN_PATH = Path("eval/golden_set_part_a.jsonl")
 RESULTS_DIR = Path("eval/results")
@@ -63,8 +65,8 @@ def init_golden_template() -> None:
     print(f"Generated 30 template rows in {GOLDEN_PATH} (15 dev, 15 test).")
 
 
-def load_and_validate_golden(split: str = "all") -> List[GoldenQuestion]:
-    lines = [ln for ln in GOLDEN_PATH.read_text(encoding="utf-8").splitlines() if ln.strip()]
+def load_and_validate_golden(split: str = "all", golden_path: str | Path = GOLDEN_PATH) -> List[GoldenQuestion]:
+    lines = [ln for ln in Path(golden_path).read_text(encoding="utf-8").splitlines() if ln.strip()]
     items = [GoldenQuestion.model_validate_json(ln) for ln in lines]
     if split != "all":
         items = [x for x in items if x.split == split]
@@ -267,8 +269,10 @@ def run_benchmark(
     consistency_runs: int = 5,
     use_llm_judge: bool = False,
     judge_model: str = "qwen2.5:7b",
+    golden_path: str | Path = GOLDEN_PATH,
+    output_path: Optional[str | Path] = None,
 ) -> Dict[str, Any]:
-    cases = load_and_validate_golden(split=split)
+    cases = load_and_validate_golden(split=split, golden_path=golden_path)
     naive_stats = compute_naive_baseline_tokens()
 
     latencies, guardrail_lats, recalls, mrrs = [], [], [], []
@@ -354,7 +358,9 @@ def run_benchmark(
     }
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    (RESULTS_DIR / f"benchmark_{split}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    bench_target = Path(output_path) if output_path else (RESULTS_DIR / f"benchmark_{split}.json")
+    bench_target.parent.mkdir(parents=True, exist_ok=True)
+    bench_target.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     with (RESULTS_DIR / f"per_query_{split}.csv").open("w", newline="", encoding="utf-8") as fp:
         writer = csv.DictWriter(fp, fieldnames=list(detailed_rows[0].keys()))
         writer.writeheader()
@@ -399,8 +405,13 @@ def mock_rag_pipeline(question: str) -> RAGTraceResult:
 #        run_benchmark(mock_rag_pipeline, split=args.split, consistency_runs=5, use_llm_judge=args.llm_judge, judge_model=args.judge_model)
 #
 
-def run_experiment_e3(text_fn: Callable[[str], RAGTraceResult], multi_fn: Callable[[str], RAGTraceResult], split: str = "test") -> Dict[str, Any]:
-    cases = load_and_validate_golden(split=split)
+def run_experiment_e3(
+    text_fn: Callable[[str], RAGTraceResult],
+    multi_fn: Callable[[str], RAGTraceResult],
+    split: str = "test",
+    golden_path: str | Path = GOLDEN_PATH,
+) -> Dict[str, Any]:
+    cases = load_and_validate_golden(split=split, golden_path=golden_path)
     summary: Dict[str, Any] = {}
     for name, fn in {"text_only": text_fn, "multimodal_metadata": multi_fn}.items():
         by_mod: Dict[str, List[float]] = {"text": [], "table": [], "image": []}
@@ -442,8 +453,14 @@ def run_experiment_e4(conv_fn: Callable[[str, List[Dict[str, str]]], RAGTraceRes
     return out
 
 
-def run_experiment_e5(fn: Callable[[str], RAGTraceResult], chunks: List[Dict[str, Any]], split: str = "test", judge_model: str = "qwen2.5:7b") -> Dict[str, Any]:
-    cases = load_and_validate_golden(split=split)
+def run_experiment_e5(
+    fn: Callable[[str], RAGTraceResult],
+    chunks: List[Dict[str, Any]],
+    split: str = "test",
+    judge_model: str = "qwen2.5:7b",
+    golden_path: str | Path = GOLDEN_PATH,
+) -> Dict[str, Any]:
+    cases = load_and_validate_golden(split=split, golden_path=golden_path)
     disagreements, agree = [], 0
     for c in cases:
         res = fn(c.question)
@@ -461,8 +478,14 @@ def run_experiment_e5(fn: Callable[[str], RAGTraceResult], chunks: List[Dict[str
     print(f"[Day 5 - E5] Agreement: {out['agreement_rate']}")
     return out
 
-def run_experiment_e6(no_guard_fn: Callable[[str], RAGTraceResult], guard_fn: Callable[[str], RAGTraceResult], split: str = "test", runs: int = 5) -> Dict[str, Any]:
-    cases = load_and_validate_golden(split=split)
+def run_experiment_e6(
+    no_guard_fn: Callable[[str], RAGTraceResult],
+    guard_fn: Callable[[str], RAGTraceResult],
+    split: str = "test",
+    runs: int = 5,
+    golden_path: str | Path = GOLDEN_PATH,
+) -> Dict[str, Any]:
+    cases = load_and_validate_golden(split=split, golden_path=golden_path)
     naive_in = compute_naive_baseline_tokens()["naive_avg_input_tokens"]
     guarded_lats, deltas, rows, in_toks = [], [], [], []
     for c in cases:
@@ -513,12 +536,13 @@ def run_experiment_e7(
     variant_fn: Callable[[str, str], RAGTraceResult],
     variants: Optional[List[str]] = None,
     split: str = "dev",
+    golden_path: str | Path = GOLDEN_PATH,
 ) -> Dict[str, Any]:
     """Run all 5 prompt-ablation variants (zero_shot, f_string, three_shot,
     jinja2_ontology, react_create) across the Dev split ONLY and log answer
     quality, input/output tokens, and latency per variant (E7)."""
     variants = variants or ["zero_shot", "f_string", "three_shot", "jinja2_ontology", "react_create"]
-    cases = load_and_validate_golden(split=split)
+    cases = load_and_validate_golden(split=split, golden_path=golden_path)
     summary: Dict[str, Any] = {}
     rows: List[Dict[str, Any]] = []
     for variant in variants:
@@ -556,10 +580,11 @@ def run_experiment_e8(
     base_instruction: str = "Answer strictly from retrieved context with [source, p.page] citations.",
     split: str = "dev",
     max_iterations: int = 3,
+    golden_path: str | Path = GOLDEN_PATH,
 ) -> Dict[str, Any]:
     """Run the DSPy-style critique/rewrite self-improving prompt loop (>=3 iterations,
     Dev split ONLY per the D5->D6 handoff rule) and log before/after scores (E8, FR5)."""
-    cases = load_and_validate_golden(split=split)
+    cases = load_and_validate_golden(split=split, golden_path=golden_path)
 
     def scorer(instruction: str, dev_cases: Any) -> float:
         scores = [
@@ -718,27 +743,232 @@ def _mock_conv(q: str, history: List[Dict[str, str]]) -> RAGTraceResult:
     return RAGTraceResult(question=q, answer="Q3 revenue was 4.2M and margin rose to 18.5% [report.pdf, p.4].", citations=["report.pdf:p4"], retrieved_docs=["report.pdf"], input_tokens=950, output_tokens=55, total_latency_sec=1.9)
 
 
+def _is_golden_question_schema(golden_path: str | Path) -> bool:
+    for line in Path(golden_path).read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            record = json.loads(line)
+            return "question_id" in record and "expected_answer" in record
+    return False
+
+
+def build_pipeline_for_eval(
+    *,
+    chunks_path: Optional[str | Path] = None,
+    corpus_dir: Optional[str | Path] = None,
+    use_live_embeddings: Optional[bool] = None,
+    use_chroma: Optional[bool] = None,
+    use_live_llm: Optional[bool] = None,
+    llm_model_name: Optional[str] = None,
+    fallback_to_extractive: bool = True,
+) -> tuple[MultimodalRAGPipeline, List[DocumentChunk]]:
+    """Build MultimodalRAGPipeline and populate it from processed JSONL, raw corpus, or Chroma."""
+    cfg = load_app_config()
+    ing_cfg = cfg.get("ingestion", {})
+    pipeline = MultimodalRAGPipeline(
+        cfg,
+        use_live_embeddings=use_live_embeddings,
+        use_chroma=use_chroma,
+        use_live_llm=use_live_llm,
+        llm_model_name=llm_model_name,
+        fallback_to_extractive=fallback_to_extractive,
+    )
+    resolved_jsonl = Path(chunks_path or ing_cfg.get("parsed_jsonl_path", "data/processed_chunks.jsonl"))
+    resolved_corpus = Path(corpus_dir or ing_cfg.get("corpus_dir", "data/raw_corpus"))
+
+    chunks: List[DocumentChunk] = []
+    if chunks_path is not None:
+        if not resolved_jsonl.is_file():
+            raise FileNotFoundError(f"Processed chunks JSONL not found: {resolved_jsonl}")
+        chunks = load_chunks_jsonl(resolved_jsonl)
+    elif resolved_jsonl.is_file():
+        chunks = load_chunks_jsonl(resolved_jsonl)
+    elif resolved_corpus.is_dir():
+        parser = MultimodalParser(
+            int(ing_cfg.get("chunk_size_tokens", 512)),
+            int(ing_cfg.get("chunk_overlap_tokens", 64)),
+            enable_ocr=bool(ing_cfg.get("enable_ocr", True)),
+            enable_table_extraction=bool(ing_cfg.get("enable_table_extraction", True)),
+        )
+        chunks = parser.parse_directory(resolved_corpus, ing_cfg.get("supported_extensions"))
+
+    if chunks:
+        pipeline.index_chunks(chunks)
+        return pipeline, chunks
+
+    if pipeline.store._chroma_collection is not None:
+        loaded = pipeline.store.load_from_chroma()
+        if loaded > 0:
+            return pipeline, list(pipeline.store._chunks)
+
+    raise FileNotFoundError(
+        f"No chunks indexed. Provide --chunks (missing: {resolved_jsonl}) or --corpus (missing: {resolved_corpus}), "
+        "or run: python -m src.ingestion.parse_corpus"
+    )
+
+
+def run_live_evaluation(
+    *,
+    golden_path: str | Path = GOLDEN_PATH,
+    chunks_path: Optional[str | Path] = None,
+    corpus_dir: Optional[str | Path] = None,
+    split: str = "test",
+    runs: int = 5,
+    output_path: Optional[str | Path] = None,
+    run_all_experiments: bool = False,
+    use_llm_judge: bool = False,
+    judge_model: str = "qwen2.5:7b",
+    use_live_embeddings: Optional[bool] = None,
+    use_chroma: Optional[bool] = None,
+    use_live_llm: Optional[bool] = None,
+    llm_model_name: Optional[str] = None,
+    fallback_to_extractive: bool = True,
+) -> Dict[str, Any]:
+    """Execute live Part A benchmark (and optionally E3-E9) against indexed multimodal chunks."""
+    pipeline, chunks = build_pipeline_for_eval(
+        chunks_path=chunks_path,
+        corpus_dir=corpus_dir,
+        use_live_embeddings=use_live_embeddings,
+        use_chroma=use_chroma,
+        use_live_llm=use_live_llm,
+        llm_model_name=llm_model_name,
+        fallback_to_extractive=fallback_to_extractive,
+    )
+
+    if not _is_golden_question_schema(golden_path):
+        summary = benchmark_pipeline(pipeline, str(golden_path), consistency_runs=runs)
+        if output_path:
+            out_file = Path(output_path)
+            out_file.parent.mkdir(parents=True, exist_ok=True)
+            out_file.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        print(json.dumps(summary, indent=2))
+        return summary
+
+    summary = run_benchmark(
+        lambda q: pipeline.run_trace(q, use_cache=False),
+        split=split,
+        consistency_runs=runs,
+        use_llm_judge=use_llm_judge,
+        judge_model=judge_model,
+        golden_path=golden_path,
+        output_path=output_path,
+    )
+    if not run_all_experiments:
+        return summary
+
+    run_experiment_e3(
+        lambda q: pipeline.run_trace(q, filters={"modality": "text"}, use_cache=False),
+        lambda q: pipeline.run_trace(q, filters=None, use_cache=False),
+        split=split,
+        golden_path=golden_path,
+    )
+    dev_cases = load_and_validate_golden(split="dev", golden_path=golden_path)
+    sample_turns = [
+        {
+            "user": c.question,
+            "expected_keyword": next((w for w in c.expected_answer.split() if len(w) > 3), c.expected_answer),
+        }
+        for c in dev_cases[:3]
+    ]
+    if sample_turns:
+        run_experiment_e4(
+            lambda q, hist: pipeline.run_trace(q, history=hist, use_cache=False),
+            sample_turns,
+        )
+    e5_chunks = [
+        {
+            "source_doc": ch.source,
+            "page_number": ch.page,
+            "modality": ch.modality,
+            "text": ch.content,
+        }
+        for ch in chunks[:5]
+    ]
+    run_experiment_e5(
+        lambda q: pipeline.run_trace(q, use_cache=False),
+        e5_chunks,
+        split=split,
+        judge_model=judge_model,
+        golden_path=golden_path,
+    )
+    run_experiment_e6(
+        lambda q: pipeline.run_trace(q, bypass_guardrails=True, use_cache=False),
+        lambda q: pipeline.run_trace(q, bypass_guardrails=False, use_cache=False),
+        split=split,
+        runs=runs,
+        golden_path=golden_path,
+    )
+    run_experiment_e7(
+        lambda q, variant: pipeline.run_trace(q, prompt_variant=variant, use_cache=False),
+        split="dev",
+        golden_path=golden_path,
+    )
+    run_experiment_e8(
+        lambda q, instr: pipeline.run_trace(q, instruction_override=instr, use_cache=False),
+        split="dev",
+        golden_path=golden_path,
+    )
+    run_experiment_e9(pipeline.guardrails)
+    return summary
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--init-golden", action="store_true")
     p.add_argument("--validate-golden", action="store_true")
     p.add_argument("--mock-test", action="store_true")
     p.add_argument("--all-mock", action="store_true")
+    p.add_argument("--live-eval", action="store_true", help="Run benchmark on indexed corpus chunks")
+    p.add_argument("--all-live", action="store_true", help="Run live benchmark + E3-E9 experiments")
+    p.add_argument("--golden", default=str(GOLDEN_PATH), help="Path to golden set JSONL")
+    p.add_argument("--chunks", default=None, help="Path to processed_chunks.jsonl")
+    p.add_argument("--corpus", default=None, help="Fallback raw corpus directory if JSONL is absent")
+    p.add_argument("--runs", type=int, default=5, help="Consistency runs per query")
+    p.add_argument("--output", default=None, help="Optional JSON output path for benchmark summary")
     p.add_argument("--split", default="test", choices=["dev", "test", "all"])
+    p.add_argument("--live-embeddings", action="store_true", help="Use SentenceTransformer dense embeddings")
+    p.add_argument("--use-chroma", action="store_true", help="Persist/query ChromaDB collection")
+    p.add_argument("--live-llm", action="store_true", help="Use OpenAI-compatible/Ollama LLM generator")
+    p.add_argument("--llm-model", default=None, help="Override generation.model_name (e.g., qwen2.5:3b)")
+    p.add_argument("--strict-llm", action="store_true", help="Raise on LLM errors instead of extractive fallback")
     p.add_argument("--llm-judge", action="store_true")
     p.add_argument("--judge-model", default=os.getenv("JUDGE_MODEL", "qwen2.5:7b"))
     args = p.parse_args()
     if args.init_golden:
         init_golden_template()
     if args.validate_golden:
-        load_and_validate_golden(split=args.split)
+        load_and_validate_golden(split=args.split, golden_path=args.golden)
     if args.mock_test or args.all_mock:
-        run_benchmark(mock_rag_pipeline, split=args.split, consistency_runs=5, use_llm_judge=args.llm_judge, judge_model=args.judge_model)
+        run_benchmark(
+            mock_rag_pipeline,
+            split=args.split,
+            consistency_runs=args.runs,
+            use_llm_judge=args.llm_judge,
+            judge_model=args.judge_model,
+            golden_path=args.golden,
+            output_path=args.output,
+        )
     if args.all_mock:
-        run_experiment_e3(lambda q: _mock_variant(q, "text_only"), lambda q: _mock_variant(q, "multi_guard"), split=args.split)
+        run_experiment_e3(lambda q: _mock_variant(q, "text_only"), lambda q: _mock_variant(q, "multi_guard"), split=args.split, golden_path=args.golden)
         run_experiment_e4(_mock_conv, [{"user": "Q3 revenue?", "expected_keyword": "4.2M"}, {"user": "Operating margin?", "expected_keyword": "18.5%"}, {"user": "Which doc?", "expected_keyword": "report.pdf"}])
-        run_experiment_e5(lambda q: _mock_variant(q, "multi_guard"), [{"source_doc": "TODO_filename.pdf", "page_number": 1, "modality": "table", "text": "Q3 revenue 4.2M"}], split=args.split, judge_model=args.judge_model)
-        run_experiment_e6(lambda q: _mock_variant(q, "multi_noguard"), lambda q: _mock_variant(q, "multi_guard"), split=args.split)
-        run_experiment_e7(_mock_prompt_variant, split="dev")
-        run_experiment_e8(_mock_dev_pipeline, split="dev")
+        run_experiment_e5(lambda q: _mock_variant(q, "multi_guard"), [{"source_doc": "TODO_filename.pdf", "page_number": 1, "modality": "table", "text": "Q3 revenue 4.2M"}], split=args.split, judge_model=args.judge_model, golden_path=args.golden)
+        run_experiment_e6(lambda q: _mock_variant(q, "multi_noguard"), lambda q: _mock_variant(q, "multi_guard"), split=args.split, runs=args.runs, golden_path=args.golden)
+        run_experiment_e7(_mock_prompt_variant, split="dev", golden_path=args.golden)
+        run_experiment_e8(_mock_dev_pipeline, split="dev", golden_path=args.golden)
         run_experiment_e9()
+    if args.live_eval or args.all_live:
+        run_live_evaluation(
+            golden_path=args.golden,
+            chunks_path=args.chunks,
+            corpus_dir=args.corpus,
+            split=args.split,
+            runs=args.runs,
+            output_path=args.output,
+            run_all_experiments=args.all_live,
+            use_llm_judge=args.llm_judge,
+            judge_model=args.judge_model,
+            use_live_embeddings=True if args.live_embeddings else None,
+            use_chroma=True if args.use_chroma else None,
+            use_live_llm=True if args.live_llm else None,
+            llm_model_name=args.llm_model,
+            fallback_to_extractive=not args.strict_llm,
+        )

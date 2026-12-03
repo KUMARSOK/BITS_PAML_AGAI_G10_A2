@@ -73,7 +73,32 @@ def build_report() -> None:
     ])
 
     doc.add_heading("2. System Architecture (HLD & LLD) & Constraint Mapping (Task A2, A3)", level=1)
-    doc.add_paragraph("[Owner: Sourav (M1)] Insert HLD component diagram and LLD retrieval/generation sequence diagram here.")
+    doc.add_paragraph(
+        "Owner: Sourav (M1). High-Level Architecture (HLD): User Query -> Input Guardrail "
+        "(DoS, rate limit, prompt-injection, out-of-scope, PII masking) -> Query/Response Cache -> "
+        "Short-Term Conversation Memory (4-turn sliding window) -> Metadata-Filtered Hybrid "
+        "Multimodal Store (Dense + BM25 RRF fusion over text, Markdown tables, and OCR/diagram "
+        "regions ingested from 100+ PDF/PPTX documents) -> Prompt Renderer (5 ablation variants / "
+        "self-improving optimizer) -> Grounded Generator -> Output Guardrail (retrieval score "
+        "threshold + verified citation enforcement) -> Latency/Token/Consistency Telemetry."
+    )
+    doc.add_paragraph(
+        "Low-Level Request Sequence (LLD): MultimodalRAGPipeline.run() executes "
+        "GuardrailEngine.check_input() -> cache lookup -> ShortTermMemory.format_history() -> "
+        "HybridMultimodalStore.search(top_k=5, candidate_pool_k=15, rrf_k=60, blocked_sensitivities) "
+        "-> Prompt Render -> Grounded Generator -> GuardrailEngine.check_output() -> "
+        "ShortTermMemory.add_turn() -> GroundedAnswer / RAGTraceResult (see docs/HLD_LLD_Diagrams.md "
+        "for full Mermaid HLD/LLD diagrams)."
+    )
+    add_table(doc, ["Constraint", "Requirement", "Implementing Module(s)", "Verification Mechanism"], [
+        ["FR1", "Multimodal ingestion (100+ PDF/PPT text, tables, images)", "src/ingestion/multimodal_parser.py, src/schemas.py", "Standardized DocumentChunk JSONL with modality in {text, table, image}"],
+        ["FR2", "Searchable text + tables + diagrams with source/page citations", "src/retrieval/hybrid_store.py, src/schemas.py", "Metadata-filtered RRF search + mandatory Citation validation"],
+        ["FR3", "End-to-end P95 latency < 90s", "src/retrieval/hybrid_store.py, src/pipelines/rag_pipeline.py", "Bounded top_k=5, candidate_pool_k=15, LRU query/response cache"],
+        ["FR4", "DoS + guardrails < 6s overhead", "src/prompting/guardrails.py", "Sliding-window rate limit, payload cap, regex injection/PII/OOS, guardrail_sec"],
+        ["FR5", "Self-improving prompt loop (>=3 iters, dev/test split)", "src/prompting/optimizer.py, configs/prompts_part_a.yaml", "SelfImprovingPromptOptimizer on Dev split only; 5 ablation templates"],
+        ["NFR1", ">= 5-run consistency check", "eval/evaluate_part_a.py, src/pipelines/rag_pipeline.py", "Deterministic temperature=0.0 + benchmark_pipeline(..., consistency_runs=5)"],
+        ["NFR2", "Token optimization vs. naive baseline", "src/pipelines/rag_pipeline.py, eval/evaluate_part_a.py", "Chunk budgeting (512 tokens) + avg_input_tokens / avg_output_tokens logs"],
+    ])
 
     doc.add_heading("3. Worked Multimodal Retrieval Examples (FR2)", level=1)
     doc.add_paragraph(

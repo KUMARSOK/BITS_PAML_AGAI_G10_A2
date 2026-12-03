@@ -316,12 +316,16 @@ class HybridMultimodalStore:
             self._vectors = [_hashed_tfidf_embedding(toks, self._idf) for toks in self._chunk_tokens]
 
         if self._chroma_collection is not None:
-            self._chroma_collection.upsert(
-                ids=[c.chunk_id for c in self._chunks],
-                documents=[c.content for c in self._chunks],
-                embeddings=self._vectors,
-                metadatas=[_chunk_to_chroma_metadata(c) for c in self._chunks],
-            )
+            batch_size = 500
+            for start in range(0, len(self._chunks), batch_size):
+                batch_chunks = self._chunks[start : start + batch_size]
+                batch_vecs = self._vectors[start : start + batch_size]
+                self._chroma_collection.upsert(
+                    ids=[c.chunk_id for c in batch_chunks],
+                    documents=[c.content for c in batch_chunks],
+                    embeddings=batch_vecs,
+                    metadatas=[_chunk_to_chroma_metadata(c) for c in batch_chunks],
+                )
         return len(self._chunks)
 
     @staticmethod

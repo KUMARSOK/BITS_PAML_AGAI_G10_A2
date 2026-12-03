@@ -5,10 +5,11 @@ from __future__ import annotations
 import os
 import re
 import time
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from src.config import load_app_config
-from src.ingestion.multimodal_parser import estimate_tokens
+from src.ingestion.multimodal_parser import estimate_tokens, load_chunks_jsonl
 from src.prompting.guardrails import GuardrailEngine
 from src.prompting.optimizer import render_prompt
 from src.retrieval.hybrid_store import (
@@ -136,6 +137,7 @@ class MultimodalRAGPipeline:
         use_live_embeddings: Optional[bool] = None,
         use_chroma: Optional[bool] = None,
         use_live_llm: Optional[bool] = None,
+        llm_model_name: Optional[str] = None,
         llm_base_url: Optional[str] = None,
         llm_api_key: Optional[str] = None,
         fallback_to_extractive: bool = False,
@@ -204,7 +206,7 @@ class MultimodalRAGPipeline:
             self.generator_fn = generator_fn
         elif live_llm:
             self.generator_fn = OpenAICompatibleGenerator(
-                model_name=str(gen_cfg.get("model_name", "qwen2.5:7b")),
+                model_name=str(llm_model_name or gen_cfg.get("model_name", "qwen2.5:7b")),
                 base_url=llm_base_url or gen_cfg.get("base_url"),
                 api_key=llm_api_key,
                 temperature=float(gen_cfg.get("temperature", 0.0)),
@@ -220,6 +222,11 @@ class MultimodalRAGPipeline:
         self._response_cache.clear()
         return self.store.index_chunks(chunks)
 
+    def index_jsonl(self, jsonl_path: str | Path) -> int:
+        """Load standardized DocumentChunk JSONL (Member 2 output) and index all chunks."""
+        chunks = load_chunks_jsonl(jsonl_path)
+        return self.index_chunks(chunks)
+
     def run(
         self,
         question: str,
@@ -227,36 +234,50 @@ class MultimodalRAGPipeline:
         session_id: str = "default",
         filters: Optional[Dict[str, Any]] = None,
         prompt_variant: Optional[str] = None,
+        instruction_override: Optional[str] = None,
+        history: Optional[Sequence[Dict[str, str]]] = None,
+        bypass_guardrails: bool = False,
         use_cache: bool = True,
     ) -> Dict[str, Any]:
         """Execute end-to-end guarded retrieval and generation, returning telemetry for eval."""
         t0 = time.perf_counter()
 
-        in_check = self.guardrails.check_input(question, client_id=session_id)
-        if not in_check.allowed:
-            return {
-                "question": question,
-                "answer": in_check.reason or "Blocked by input guardrail.",
-                "citations": [],
-                "retrieved_docs": [],
-                "retrieved_pages": [],
-                "retrieved_chunks": [],
-                "input_tokens": estimate_tokens(question),
-                "output_tokens": estimate_tokens(in_check.reason or ""),
-                "guardrail_sec": in_check.latency_sec,
-                "latency_sec": round(time.perf_counter() - t0, 6),
-                "refused": True,
-                "violations": in_check.violations,
-                "cache_hit": False,
-            }
+        if bypass_guardrails:
+            sanitized_q = question.strip()
+            in_guard_sec = 0.0
+            in_violations: List[str] = []
+        else:
+            in_check = self.guardrails.check_input(question, client_id=session_id)
+            if not in_check.allowed:
+                return {
+                    "question": question,
+                    "answer": in_check.reason or "Blocked by input guardrail.",
+                    "citations": [],
+                    "retrieved_docs": [],
+                    "retrieved_pages": [],
+                    "retrieved_chunks": [],
+                    "input_tokens": estimate_tokens(question),
+                    "output_tokens": estimate_tokens(in_check.reason or ""),
+                    "guardrail_sec": in_check.latency_sec,
+                    "latency_sec": round(time.perf_counter() - t0, 6),
+                    "refused": True,
+                    "violations": in_check.violations,
+                    "cache_hit": False,
+                }
+            sanitized_q = in_check.sanitized_text
+            in_guard_sec = in_check.latency_sec
+            in_violations = in_check.violations
 
-        sanitized_q = in_check.sanitized_text
         variant = prompt_variant or self.active_variant
-        cache_key = f"{sanitized_q.lower()}|{variant}|{sorted((filters or {}).items())}"
-        if use_cache and not self.memory.get_history(session_id) and cache_key in self._response_cache:
+        cache_key = (
+            f"{sanitized_q.lower()}|{variant}|{instruction_override or ''}|"
+            f"{bypass_guardrails}|{sorted((filters or {}).items())}"
+        )
+        has_prior_history = bool(history) if history is not None else bool(self.memory.get_history(session_id))
+        if use_cache and not has_prior_history and cache_key in self._response_cache:
             cached = dict(self._response_cache[cache_key])
             cached["cache_hit"] = True
-            cached["guardrail_sec"] = in_check.latency_sec
+            cached["guardrail_sec"] = in_guard_sec
             cached["latency_sec"] = round(time.perf_counter() - t0, 6)
             return cached
 
@@ -272,7 +293,14 @@ class MultimodalRAGPipeline:
             for h in hits
         ]
         context_text = "\n".join(context_blocks) if context_blocks else "(no retrieved chunks)"
-        history_text = self.memory.format_history(session_id)
+        if history is not None:
+            history_text = (
+                "\n".join(f"{t['role'].upper()}: {t['content']}" for t in history)
+                if history
+                else "(no prior turns)"
+            )
+        else:
+            history_text = self.memory.format_history(session_id)
 
         if self.prompt_variants and variant in self.prompt_variants:
             rendered = render_prompt(
@@ -287,6 +315,11 @@ class MultimodalRAGPipeline:
                 "system": "Answer strictly from context with [source, p.page] citations.",
                 "user": f"{context_text}\n\nQuestion: {sanitized_q}",
             }
+        if instruction_override:
+            rendered = {
+                "system": instruction_override.strip(),
+                "user": rendered["user"],
+            }
 
         raw_answer = self.generator_fn(sanitized_q, hits, rendered)
         citations = [
@@ -300,24 +333,35 @@ class MultimodalRAGPipeline:
             for h in hits
         ]
 
-        out_check = self.guardrails.check_output(raw_answer, citations, hits)
-        total_guardrail_sec = round(in_check.latency_sec + out_check.latency_sec, 6)
-
-        if not out_check.allowed:
+        if bypass_guardrails:
+            total_guardrail_sec = 0.0
+            out_violations: List[str] = []
             grounded = GroundedAnswer(
                 question=sanitized_q,
-                answer=out_check.sanitized_text,
-                citations=[],
-                refused=True,
-                refusal_reason=out_check.reason,
+                answer=raw_answer.strip() or "Insufficient evidence in the indexed corpus.",
+                citations=citations,
+                refused=not bool(citations),
+                refusal_reason=None if citations else "No retrieved chunks.",
             )
         else:
-            grounded = GroundedAnswer(
-                question=sanitized_q,
-                answer=out_check.sanitized_text,
-                citations=citations,
-                refused=False,
-            )
+            out_check = self.guardrails.check_output(raw_answer, citations, hits)
+            total_guardrail_sec = round(in_guard_sec + out_check.latency_sec, 6)
+            out_violations = out_check.violations
+            if not out_check.allowed:
+                grounded = GroundedAnswer(
+                    question=sanitized_q,
+                    answer=out_check.sanitized_text,
+                    citations=[],
+                    refused=True,
+                    refusal_reason=out_check.reason,
+                )
+            else:
+                grounded = GroundedAnswer(
+                    question=sanitized_q,
+                    answer=out_check.sanitized_text,
+                    citations=citations,
+                    refused=False,
+                )
 
         retrieved_docs: List[str] = []
         for h in hits:
@@ -327,7 +371,7 @@ class MultimodalRAGPipeline:
         in_tokens = estimate_tokens(rendered["system"] + "\n" + rendered["user"])
         out_tokens = estimate_tokens(grounded.answer)
 
-        if not grounded.refused:
+        if history is None and not grounded.refused and not bypass_guardrails:
             self.memory.add_turn(session_id, "user", sanitized_q)
             self.memory.add_turn(session_id, "assistant", grounded.answer, cited_sources=retrieved_docs)
 
@@ -343,10 +387,16 @@ class MultimodalRAGPipeline:
             "guardrail_sec": total_guardrail_sec,
             "latency_sec": round(time.perf_counter() - t0, 6),
             "refused": grounded.refused,
-            "violations": in_check.violations + out_check.violations,
+            "violations": in_violations + out_violations,
             "cache_hit": False,
         }
-        if use_cache and not grounded.refused and len(self.memory.get_history(session_id)) <= 2:
+        if (
+            use_cache
+            and history is None
+            and not grounded.refused
+            and not bypass_guardrails
+            and len(self.memory.get_history(session_id)) <= 2
+        ):
             self._response_cache[cache_key] = dict(result)
         return result
 
@@ -357,6 +407,9 @@ class MultimodalRAGPipeline:
         session_id: str = "default",
         filters: Optional[Dict[str, Any]] = None,
         prompt_variant: Optional[str] = None,
+        instruction_override: Optional[str] = None,
+        history: Optional[Sequence[Dict[str, str]]] = None,
+        bypass_guardrails: bool = False,
         use_cache: bool = True,
     ) -> RAGTraceResult:
         """Execute pipeline and return a standardized RAGTraceResult for evaluation."""
@@ -365,6 +418,9 @@ class MultimodalRAGPipeline:
             session_id=session_id,
             filters=filters,
             prompt_variant=prompt_variant,
+            instruction_override=instruction_override,
+            history=history,
+            bypass_guardrails=bypass_guardrails,
             use_cache=use_cache,
         )
         formatted_citations = [
