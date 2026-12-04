@@ -29,3 +29,6 @@ Thumbs.db
 _temp_golden_docs/
 _draft_golden_helper.py
 _golden_excerpts.txt
+
+# Individual Part B workspace (local only)
+part_b_kiran/
