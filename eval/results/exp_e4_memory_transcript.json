@@ -1,23 +1,23 @@
 {
-  "retention_rate": 1.0,
+  "retention_rate": 0.333,
   "transcript": [
     {
       "turn": 1,
-      "user": "Q3 revenue?",
-      "answer": "Q3 revenue was 4.2M and margin rose to 18.5% [report.pdf, p.4].",
+      "user": "What does the CCATS module in NEMS model and project?",
+      "answer": "More details about the regions used for each module is in the documentation located on the NEMS [0581_2023.pdf, p.8] Saline formations are the only permanent CO2 storage option in the CCATS module. [aeo2026_ccats_assumptions.pdf, p.10] For instance, NEMS publishes end-use consumption and prices in its demand modules by four census [0581_2023.pdf, p.8]",
       "retained": true
     },
     {
       "turn": 2,
-      "user": "Operating margin?",
-      "answer": "Q3 revenue was 4.2M and margin rose to 18.5% [report.pdf, p.4].",
-      "retained": true
+      "user": "What prices does it calculate and return to other modules?",
+      "answer": "This report focuses on data from EIA survey respondents and does not attempt to provide rigorous [battery_storage_2021.pdf, p.6] storage to contribute 10,000 megawatts to the grid between 2021 and 2023\u201410 times the capacity in [battery_storage_2021.pdf, p.6] Energy storage plays a pivotal role in enabling power grids to function with more flexibility and [battery_storage_2021.pdf, p.6]",
+      "retained": false
     },
     {
       "turn": 3,
-      "user": "Which doc?",
-      "answer": "Q3 revenue was 4.2M and margin rose to 18.5% [report.pdf, p.4].",
-      "retained": true
+      "user": "Which document covers those assumptions?",
+      "answer": "This document describes the model parameters and assumptions used in the EMM and discusses [aeo2026_emm_assumptions.pdf, p.7] Inflation Reduction Act assumptions in the Reference case and [aeo2023_narrative.pdf, p.39] Case assumptions [aeo2023_narrative.pdf, p.39]",
+      "retained": false
     }
   ]
 }

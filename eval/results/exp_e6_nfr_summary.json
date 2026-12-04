@@ -1,9 +1,9 @@
 {
-  "fr3_p50_sec": 1.85,
-  "fr3_p95_sec": 1.85,
+  "fr3_p50_sec": 0.0,
+  "fr3_p95_sec": 0.002,
   "fr3_pass": true,
-  "fr4_max_overhead_sec": 0.42,
+  "fr4_max_overhead_sec": 0.0,
   "fr4_pass": true,
   "nfr1_consistency": 1.0,
-  "nfr2_token_savings_pct": 94.3
+  "nfr2_token_savings_pct": 95.8
 }

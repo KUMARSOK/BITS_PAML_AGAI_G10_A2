@@ -179,11 +179,19 @@ def lexical_golden_match(predicted: str, expected: str) -> float:
 # ---------------------------------------------------------------------------
 # 4. Full Benchmark Runner (FR3, FR4, NFR1, NFR2, Task A4)
 # ---------------------------------------------------------------------------
+#def compute_retrieval_metrics(retrieved_docs: List[str], expected_doc: str, k: int = 5) -> Dict[str, float]:
+#    top_k = retrieved_docs[:k]
+#    recall = 1.0 if expected_doc in top_k else 0.0
+#    mrr = 1.0 / (top_k.index(expected_doc) + 1) if expected_doc in top_k else 0.0
+#    return {"recall_at_k": recall, "recall_at_5": recall, "mrr": mrr}
+
 def compute_retrieval_metrics(retrieved_docs: List[str], expected_doc: str, k: int = 5) -> Dict[str, float]:
-    top_k = retrieved_docs[:k]
-    recall = 1.0 if expected_doc in top_k else 0.0
-    mrr = 1.0 / (top_k.index(expected_doc) + 1) if expected_doc in top_k else 0.0
+    top_k = [Path(d).name for d in retrieved_docs[:k]]
+    exp_name = Path(expected_doc).name
+    recall = 1.0 if exp_name in top_k else 0.0
+    mrr = 1.0 / (top_k.index(exp_name) + 1) if exp_name in top_k else 0.0
     return {"recall_at_k": recall, "recall_at_5": recall, "mrr": mrr}
+
 
 
 def reference_free_faithfulness_score(answer: str, expected_keywords: List[str] | None = None) -> float:
@@ -719,16 +727,80 @@ def _mock_conv(q: str, history: List[Dict[str, str]]) -> RAGTraceResult:
     return RAGTraceResult(question=q, answer="Q3 revenue was 4.2M and margin rose to 18.5% [report.pdf, p.4].", citations=["report.pdf:p4"], retrieved_docs=["report.pdf"], input_tokens=950, output_tokens=55, total_latency_sec=1.9)
 
 
+# ---------------------------------------------------------------------------
+# Live Pipeline Adapter (Wires MultimodalRAGPipeline -> RAGTraceResult)
+# ---------------------------------------------------------------------------
+def build_live_adapters(corpus_dir: str = "data/raw_corpus"):
+    from src.ingestion.multimodal_parser import MultimodalParser
+    from src.pipelines.rag_pipeline import MultimodalRAGPipeline
+    from src.schemas import DocumentChunk
+
+    pipe = MultimodalRAGPipeline(fallback_to_extractive=True)
+    jsonl_candidates = list(Path("data").rglob("*.jsonl")) if Path("data").exists() else []
+    if jsonl_candidates:
+        chunks = [
+            DocumentChunk.model_validate_json(ln)
+            for ln in jsonl_candidates[0].read_text(encoding="utf-8").splitlines()
+            if ln.strip()
+        ]
+        pipe.index_chunks(chunks)
+    else:
+        target = corpus_dir if Path(corpus_dir).exists() else "_temp_golden_docs"
+        if Path(target).exists():
+#           chunks = MultimodalParser().parse_directory(target)
+            chunks = MultimodalParser(enable_ocr=False).parse_directory(target)
+            pipe.index_chunks(chunks)
+
+    def _to_trace(raw: Dict[str, Any]) -> RAGTraceResult:
+        cits = [f"{c['source']}:p{c['page']}" if isinstance(c, dict) else str(c) for c in raw.get("citations", [])]
+        return RAGTraceResult(
+            question=raw["question"],
+            answer=raw["answer"],
+            retrieved_docs=raw.get("retrieved_docs", []),
+            retrieved_pages=raw.get("retrieved_pages", []),
+            citations=cits,
+            input_tokens=int(raw.get("input_tokens", 0)),
+            output_tokens=int(raw.get("output_tokens", 0)),
+            guardrail_latency_sec=float(raw.get("guardrail_sec", 0.0)),
+            total_latency_sec=float(raw.get("latency_sec", 0.0)),
+            blocked_by_guardrail=bool(raw.get("refused", False)),
+        )
+
+    def live_default(q: str) -> RAGTraceResult:
+        return _to_trace(pipe.run(q, use_cache=False))
+
+    def live_text_only(q: str) -> RAGTraceResult:
+        return _to_trace(pipe.run(q, filters={"modality": "text"}, use_cache=False))
+
+    def live_no_guardrails(q: str) -> RAGTraceResult:
+        orig_min, orig_oos = pipe.guardrails.min_retrieval_score, pipe.guardrails.block_out_of_scope
+        pipe.guardrails.min_retrieval_score, pipe.guardrails.block_out_of_scope = 0.0, False
+        try:
+            res = _to_trace(pipe.run(q, use_cache=False))
+            res.total_latency_sec = max(0.0, res.total_latency_sec - res.guardrail_latency_sec)
+            res.guardrail_latency_sec = 0.0
+            return res
+        finally:
+            pipe.guardrails.min_retrieval_score, pipe.guardrails.block_out_of_scope = orig_min, orig_oos
+
+    def live_conversational(q: str, history: List[Dict[str, str]]) -> RAGTraceResult:
+        return _to_trace(pipe.run(q, session_id="e4_memory_session", use_cache=False))
+
+    return pipe, live_default, live_text_only, live_no_guardrails, live_conversational
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--init-golden", action="store_true")
     p.add_argument("--validate-golden", action="store_true")
     p.add_argument("--mock-test", action="store_true")
     p.add_argument("--all-mock", action="store_true")
+    p.add_argument("--live", action="store_true", help="Run live evaluation against MultimodalRAGPipeline")
     p.add_argument("--split", default="test", choices=["dev", "test", "all"])
     p.add_argument("--llm-judge", action="store_true")
     p.add_argument("--judge-model", default=os.getenv("JUDGE_MODEL", "qwen2.5:7b"))
     args = p.parse_args()
+
     if args.init_golden:
         init_golden_template()
     if args.validate_golden:
@@ -743,3 +815,14 @@ if __name__ == "__main__":
         run_experiment_e7(_mock_prompt_variant, split="dev")
         run_experiment_e8(_mock_dev_pipeline, split="dev")
         run_experiment_e9()
+    if args.live:
+        pipe, live_def, live_txt, live_nogrd, live_conv = build_live_adapters()
+        run_benchmark(live_def, split=args.split, consistency_runs=5, use_llm_judge=args.llm_judge, judge_model=args.judge_model)
+        run_experiment_e3(live_txt, live_def, split=args.split)
+        run_experiment_e4(live_conv, [
+            {"user": "What does the CCATS module in NEMS model and project?", "expected_keyword": "CO2"},
+            {"user": "What prices does it calculate and return to other modules?", "expected_keyword": "shadow"},
+            {"user": "Which document covers those assumptions?", "expected_keyword": "ccats"},
+        ])
+        run_experiment_e5(live_def, [{"source_doc": "seds_2024/sum_btu_1.pdf", "page_number": 1, "modality": "table", "text": "Alabama total energy consumption in 2024 is 1,906.2 trillion Btu."}], split=args.split, judge_model=args.judge_model)
+        run_experiment_e6(live_nogrd, live_def, split=args.split)
