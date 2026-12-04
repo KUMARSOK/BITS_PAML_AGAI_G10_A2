@@ -208,14 +208,17 @@ class MultimodalParser:
         def is_visual(rect):
             return (
                 rect.width >= 85 and rect.height >= 48
-                and 0.015 <= rect.get_area() / page.rect.get_area() < 0.85
-                and not any((rect & table).get_area() >= 0.5 * rect.get_area() for table in table_boxes)
+                # and 0.015 <= rect.get_area() / page.rect.get_area() < 0.85
+                and 0.015 <= (rect.width * rect.height) / max(1.0, page.rect.width * page.rect.height) < 0.85
+                # and not any((rect & table).get_area() >= 0.5 * rect.get_area() for table in table_boxes)
+                and not any(abs(rect & table) >= 0.5 * abs(rect) for table in table_boxes)
             )
 
         graphics = [
             item for item in drawings
             if item["rect"].width >= 12 and item["rect"].height >= 12
-            and item["rect"].get_area() < page.rect.get_area() * 0.85
+            #and item["rect"].get_area() < page.rect.get_area() * 0.85
+            and abs(item["rect"]) < abs(page.rect) * 0.85
         ]
         raster = [(rect, {"extraction": "embedded_image"}) for rect in embedded if is_visual(rect)]
         vector = []
@@ -237,8 +240,10 @@ class MultimodalParser:
 
         accepted = []
         for rect, metadata in [*candidates, *raster, *vector]:
-            if not any((rect & other).get_area() >= 0.65 * min(rect.get_area(), other.get_area())
-                       for other, _ in accepted):
+            # if not any((rect & other).get_area() >= 0.65 * min(rect.get_area(), other.get_area())
+            #           for other, _ in accepted):
+            if not any(abs(rect & other) >= 0.65 * min(abs(rect), abs(other))
+                        for other, _ in accepted):
                 accepted.append((rect, metadata))
         return sorted(accepted, key=lambda item: (item[0].y0, item[0].x0))
 
@@ -274,7 +279,8 @@ class MultimodalParser:
                 figures = self._pdf_figures(page, drawings, embedded, table_boxes, use_layout)
                 for index, (rect, metadata) in enumerate(figures, 1):
                     native = page.get_textbox(rect).strip()
-                    has_raster = any((image & rect).get_area() > 0.35 * rect.get_area() for image in embedded)
+                    # has_raster = any((image & rect).get_area() > 0.35 * rect.get_area() for image in embedded)
+                    has_raster = any(((image & rect).width * (image & rect).height) > 0.35 * (rect.width * rect.height) for image in embedded)
                     ocr = ""
                     if self.visuals.enable_ocr and (has_raster or estimate_tokens(native) < 8):
                         crop = page.get_pixmap(dpi=170, clip=rect, annots=False).tobytes("png")

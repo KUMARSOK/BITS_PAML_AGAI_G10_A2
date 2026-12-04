@@ -1,3 +1,4 @@
+from __future__ import annotations
 import argparse
 import csv
 import json
@@ -181,10 +182,12 @@ def lexical_golden_match(predicted: str, expected: str) -> float:
 # 4. Full Benchmark Runner (FR3, FR4, NFR1, NFR2, Task A4)
 # ---------------------------------------------------------------------------
 def compute_retrieval_metrics(retrieved_docs: List[str], expected_doc: str, k: int = 5) -> Dict[str, float]:
-    top_k = retrieved_docs[:k]
-    recall = 1.0 if expected_doc in top_k else 0.0
-    mrr = 1.0 / (top_k.index(expected_doc) + 1) if expected_doc in top_k else 0.0
+    top_k = [Path(d.replace("\\", "/")).name for d in retrieved_docs[:k]]
+    exp_name = Path(expected_doc.replace("\\", "/")).name
+    recall = 1.0 if exp_name in top_k else 0.0
+    mrr = 1.0 / (top_k.index(exp_name) + 1) if exp_name in top_k else 0.0
     return {"recall_at_k": recall, "recall_at_5": recall, "mrr": mrr}
+
 
 
 def reference_free_faithfulness_score(answer: str, expected_keywords: List[str] | None = None) -> float:
@@ -743,6 +746,18 @@ def _mock_conv(q: str, history: List[Dict[str, str]]) -> RAGTraceResult:
     return RAGTraceResult(question=q, answer="Q3 revenue was 4.2M and margin rose to 18.5% [report.pdf, p.4].", citations=["report.pdf:p4"], retrieved_docs=["report.pdf"], input_tokens=950, output_tokens=55, total_latency_sec=1.9)
 
 
+def build_live_adapters(corpus_dir: str = "data/raw_corpus"):
+    """Compatibility wrapper returning (pipeline, default_fn, text_only_fn, no_guard_fn, conv_fn)."""
+    pipe, _ = build_pipeline_for_eval(corpus_dir=corpus_dir, fallback_to_extractive=True)
+    return (
+        pipe,
+        lambda q: pipe.run_trace(q, use_cache=False),
+        lambda q: pipe.run_trace(q, filters={"modality": "text"}, use_cache=False),
+        lambda q: pipe.run_trace(q, bypass_guardrails=True, use_cache=False),
+        lambda q, hist: pipe.run_trace(q, history=hist, session_id="e4_memory_session", use_cache=False),
+    )
+
+
 def _is_golden_question_schema(golden_path: str | Path) -> bool:
     for line in Path(golden_path).read_text(encoding="utf-8").splitlines():
         if line.strip():
@@ -919,6 +934,7 @@ if __name__ == "__main__":
     p.add_argument("--all-mock", action="store_true")
     p.add_argument("--live-eval", action="store_true", help="Run benchmark on indexed corpus chunks")
     p.add_argument("--all-live", action="store_true", help="Run live benchmark + E3-E9 experiments")
+    p.add_argument("--live", action="store_true", help="Alias for --all-live against MultimodalRAGPipeline")
     p.add_argument("--golden", default=str(GOLDEN_PATH), help="Path to golden set JSONL")
     p.add_argument("--chunks", default=None, help="Path to processed_chunks.jsonl")
     p.add_argument("--corpus", default=None, help="Fallback raw corpus directory if JSONL is absent")
@@ -933,6 +949,7 @@ if __name__ == "__main__":
     p.add_argument("--llm-judge", action="store_true")
     p.add_argument("--judge-model", default=os.getenv("JUDGE_MODEL", "qwen2.5:7b"))
     args = p.parse_args()
+
     if args.init_golden:
         init_golden_template()
     if args.validate_golden:
@@ -955,7 +972,7 @@ if __name__ == "__main__":
         run_experiment_e7(_mock_prompt_variant, split="dev", golden_path=args.golden)
         run_experiment_e8(_mock_dev_pipeline, split="dev", golden_path=args.golden)
         run_experiment_e9()
-    if args.live_eval or args.all_live:
+    if args.live_eval or args.all_live or args.live:
         run_live_evaluation(
             golden_path=args.golden,
             chunks_path=args.chunks,
@@ -963,7 +980,7 @@ if __name__ == "__main__":
             split=args.split,
             runs=args.runs,
             output_path=args.output,
-            run_all_experiments=args.all_live,
+            run_all_experiments=bool(args.all_live or args.live),
             use_llm_judge=args.llm_judge,
             judge_model=args.judge_model,
             use_live_embeddings=True if args.live_embeddings else None,

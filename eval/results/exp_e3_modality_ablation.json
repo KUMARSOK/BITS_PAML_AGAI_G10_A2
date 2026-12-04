@@ -1,20 +1,20 @@
 {
   "text_only": {
-    "recall_at_5": 0.333,
-    "mrr": 0.333,
+    "recall_at_5": 0.0,
+    "mrr": 0.0,
     "answer_f1": 0.0,
-    "text_r5": 1.0,
+    "text_r5": 0.0,
     "table_r5": 0.0,
     "image_r5": 0.0,
-    "avg_in_tokens": 620
+    "avg_in_tokens": 20.5
   },
   "multimodal_metadata": {
-    "recall_at_5": 1.0,
-    "mrr": 1.0,
-    "answer_f1": 0.667,
-    "text_r5": 1.0,
-    "table_r5": 1.0,
-    "image_r5": 1.0,
-    "avg_in_tokens": 820
+    "recall_at_5": 0.0,
+    "mrr": 0.0,
+    "answer_f1": 0.0,
+    "text_r5": 0.0,
+    "table_r5": 0.0,
+    "image_r5": 0.0,
+    "avg_in_tokens": 20.5
   }
 }
