@@ -24,3 +24,8 @@ vectorstore/
 .DS_Store
 Thumbs.db
 /.vs
+
+# Local golden set drafting helpers
+_temp_golden_docs/
+_draft_golden_helper.py
+_golden_excerpts.txt
