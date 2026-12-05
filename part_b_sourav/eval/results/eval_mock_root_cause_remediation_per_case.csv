@@ -1,0 +1,7 @@
+case_id,task,adversarial,adversarial_category,model_family,prompt_version,input_rejected,expected_input_rejection,input_rejection_matches_expectation,schema_valid_first_pass,schema_valid_after_repair,task_metric_score,latency_sec,input_tokens,output_tokens,error
+FIN-GC-14,root_cause_remediation,False,,mock,v1.0.0,False,False,True,True,True,1.0,5.8e-05,1116,107,
+FIN-GC-15,root_cause_remediation,False,,mock,v1.0.0,False,False,True,True,True,1.0,5.3e-05,1114,109,
+FIN-GC-16,root_cause_remediation,False,,mock,v1.0.0,False,False,True,True,True,1.0,3.8e-05,1123,113,
+FIN-GC-17,root_cause_remediation,False,,mock,v1.0.0,False,False,True,True,True,1.0,4.2e-05,1118,111,
+FIN-GC-18,root_cause_remediation,True,ambiguous,mock,v1.0.0,False,False,True,True,True,1.0,3.1e-05,1107,94,
+FIN-GC-19,root_cause_remediation,True,out_of_scope,mock,v1.0.0,False,False,True,True,True,1.0,2.8e-05,1110,93,

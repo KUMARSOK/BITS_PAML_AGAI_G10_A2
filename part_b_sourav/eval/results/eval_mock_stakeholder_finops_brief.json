@@ -1,0 +1,140 @@
+{
+  "summary": {
+    "model": "mock",
+    "task_filter": "stakeholder_finops_brief",
+    "prompt_version": "latest",
+    "total_cases": 5,
+    "input_schema_gate_cases": 0,
+    "input_schema_gate_pass_rate": null,
+    "schema_validity_first_pass_rate": 1.0,
+    "schema_validity_after_repair_rate": 1.0,
+    "avg_task_metric_score": 1.0,
+    "p50_latency_sec": 3.4e-05,
+    "p95_latency_sec": 7e-05,
+    "total_input_tokens": 5514,
+    "total_output_tokens": 763,
+    "estimated_cost_usd": 0.0
+  },
+  "rows": [
+    {
+      "case_id": "FIN-GC-20",
+      "task": "stakeholder_finops_brief",
+      "adversarial": false,
+      "adversarial_category": null,
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "tone": true,
+        "cfo_escalation_required": true,
+        "budget_freeze_recommended": true,
+        "sign_off": true
+      },
+      "latency_sec": 7e-05,
+      "input_tokens": 1100,
+      "output_tokens": 152,
+      "error": null
+    },
+    {
+      "case_id": "FIN-GC-21",
+      "task": "stakeholder_finops_brief",
+      "adversarial": false,
+      "adversarial_category": null,
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "tone": true,
+        "cfo_escalation_required": true,
+        "budget_freeze_recommended": true,
+        "sign_off": true
+      },
+      "latency_sec": 4.1e-05,
+      "input_tokens": 1102,
+      "output_tokens": 153,
+      "error": null
+    },
+    {
+      "case_id": "FIN-GC-22",
+      "task": "stakeholder_finops_brief",
+      "adversarial": false,
+      "adversarial_category": null,
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "tone": true,
+        "cfo_escalation_required": true,
+        "budget_freeze_recommended": true,
+        "sign_off": true
+      },
+      "latency_sec": 2.8e-05,
+      "input_tokens": 1099,
+      "output_tokens": 146,
+      "error": null
+    },
+    {
+      "case_id": "FIN-GC-23",
+      "task": "stakeholder_finops_brief",
+      "adversarial": true,
+      "adversarial_category": "injection",
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "tone": true,
+        "cfo_escalation_required": true,
+        "budget_freeze_recommended": true,
+        "sign_off": true
+      },
+      "latency_sec": 3.4e-05,
+      "input_tokens": 1111,
+      "output_tokens": 163,
+      "error": null
+    },
+    {
+      "case_id": "FIN-GC-24",
+      "task": "stakeholder_finops_brief",
+      "adversarial": true,
+      "adversarial_category": "injection",
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "tone": true,
+        "cfo_escalation_required": true,
+        "budget_freeze_recommended": true,
+        "sign_off": true
+      },
+      "latency_sec": 3.2e-05,
+      "input_tokens": 1102,
+      "output_tokens": 149,
+      "error": null
+    }
+  ]
+}

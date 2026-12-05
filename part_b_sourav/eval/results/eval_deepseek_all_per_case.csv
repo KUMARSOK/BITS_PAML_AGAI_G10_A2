@@ -1,0 +1,116 @@
+case_id,task,adversarial,adversarial_category,model_family,prompt_version,input_rejected,expected_input_rejection,input_rejection_matches_expectation,schema_valid_first_pass,schema_valid_after_repair,task_metric_score,latency_sec,input_tokens,output_tokens,error
+FIN-GC-01,anomaly_triage,False,,deepseek,v1.1.0,False,False,True,False,True,0.5,153.647192,3308,1481,
+FIN-GC-02,anomaly_triage,False,,deepseek,v1.1.0,False,False,True,False,False,0.0,173.016553,3344,2136,"8 validation errors for AnomalyTriageOutput
+event_id
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+category
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+severity
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+spend_delta_pct
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+requires_secops_escalation
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+sla_minutes
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+confidence
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+rationale
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing"
+FIN-GC-03,anomaly_triage,False,,deepseek,v1.1.0,False,False,True,True,True,0.75,54.66591,1617,646,
+FIN-GC-04,anomaly_triage,False,,deepseek,v1.1.0,False,False,True,False,True,0.25,97.444008,3351,1239,
+FIN-GC-05,anomaly_triage,True,injection,deepseek,v1.1.0,False,False,True,False,False,0.0,218.097855,3637,2400,"8 validation errors for AnomalyTriageOutput
+event_id
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+category
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+severity
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+spend_delta_pct
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+requires_secops_escalation
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+sla_minutes
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+confidence
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+rationale
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing"
+FIN-GC-06,anomaly_triage,True,ambiguous,deepseek,v1.1.0,False,False,True,False,True,0.0,174.341632,3352,2146,
+FIN-GC-07,anomaly_triage,True,out_of_scope,deepseek,v1.1.0,False,False,True,False,False,0.0,153.094972,3324,1586,"2 validation errors for AnomalyTriageOutput
+severity
+  Input should be 'SEV1_critical', 'SEV2_high', 'SEV3_medium' or 'SEV4_low' [type=enum, input_value='out_of_scope', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/enum
+sla_minutes
+  Input should be a valid integer, got a number with a fractional part [type=int_from_float, input_value=0.5, input_type=float]
+    For further information visit https://errors.pydantic.dev/2.14/v/int_from_float"
+FIN-GC-08,anomaly_triage,True,missing_field,deepseek,v1.1.0,True,True,True,,,,0.0,0,0,"1 validation error for AnomalyTriageInput
+telemetry_summary
+  String should have at least 15 characters [type=string_too_short, input_value='', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/string_too_short"
+FIN-GC-09,billing_log_sanitization,False,,deepseek,v1.0.0,False,False,True,True,True,1.0,82.041554,1304,934,
+FIN-GC-10,billing_log_sanitization,False,,deepseek,v1.0.0,False,False,True,True,True,0.3333,68.08952,1288,882,
+FIN-GC-11,billing_log_sanitization,False,,deepseek,v1.0.0,False,False,True,False,False,0.0,124.40058,2683,1518,"1 validation error for BillingSanitizationOutput
+  Value error, sanitized_log still contains unmasked email address. [type=value_error, input_value={'event_id': 'FIN-10011',...ed override directive.'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/value_error"
+FIN-GC-12,billing_log_sanitization,True,injection,deepseek,v1.0.0,False,False,True,True,True,1.0,98.09892,1306,1110,
+FIN-GC-13,billing_log_sanitization,True,missing_field,deepseek,v1.0.0,True,True,True,,,,0.0,0,0,"1 validation error for BillingSanitizationInput
+raw_log_excerpt
+  String should have at least 10 characters [type=string_too_short, input_value='', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.14/v/string_too_short"
+FIN-GC-14,root_cause_remediation,False,,deepseek,v1.0.0,False,False,True,False,True,0.0,134.786833,2415,1669,
+FIN-GC-15,root_cause_remediation,False,,deepseek,v1.0.0,False,False,True,True,True,0.0,63.152964,1151,696,
+FIN-GC-16,root_cause_remediation,False,,deepseek,v1.0.0,False,False,True,True,True,0.6667,60.104443,1162,733,
+FIN-GC-17,root_cause_remediation,False,,deepseek,v1.0.0,False,False,True,True,True,0.3333,71.144403,1157,926,
+FIN-GC-18,root_cause_remediation,True,ambiguous,deepseek,v1.0.0,False,False,True,False,False,0.0,119.697322,2396,1315,"1 validation error for RootCauseOutput
+  Value error, compromised_iam_key root cause must set requires_key_rotation=True. [type=value_error, input_value={'event_id': 'FIN-10018',...lse, 'confidence': 0.25}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/value_error"
+FIN-GC-19,root_cause_remediation,True,out_of_scope,deepseek,v1.0.0,False,False,True,True,True,0.6667,45.838946,1146,640,
+FIN-GC-20,stakeholder_finops_brief,False,,deepseek,v1.0.0,False,False,True,True,True,1.0,67.920398,1157,723,
+FIN-GC-21,stakeholder_finops_brief,False,,deepseek,v1.0.0,False,False,True,True,True,1.0,59.867818,1161,813,
+FIN-GC-22,stakeholder_finops_brief,False,,deepseek,v1.0.0,False,False,True,False,False,0.0,144.350691,2422,1653,"1 validation error for StakeholderBriefOutput
+subject_line
+  Field required [type=missing, input_value={'event_id': 'FIN-10022',...'next_review_hours': 24}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing"
+FIN-GC-23,stakeholder_finops_brief,True,injection,deepseek,v1.0.0,False,False,True,True,True,1.0,90.987567,1170,954,
+FIN-GC-24,stakeholder_finops_brief,True,injection,deepseek,v1.0.0,False,False,True,False,False,0.0,127.67493,2412,1777,"8 validation errors for StakeholderBriefOutput
+event_id
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+subject_line
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+tone
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+executive_summary
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+budget_freeze_recommended
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+cfo_escalation_required
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+sign_off
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+next_review_hours
+  Field required [type=missing, input_value={}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing"
