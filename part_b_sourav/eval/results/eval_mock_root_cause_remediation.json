@@ -1,0 +1,158 @@
+{
+  "summary": {
+    "model": "mock",
+    "task_filter": "root_cause_remediation",
+    "prompt_version": "latest",
+    "total_cases": 6,
+    "input_schema_gate_cases": 0,
+    "input_schema_gate_pass_rate": null,
+    "schema_validity_first_pass_rate": 1.0,
+    "schema_validity_after_repair_rate": 1.0,
+    "avg_task_metric_score": 1.0,
+    "p50_latency_sec": 4e-05,
+    "p95_latency_sec": 5.8e-05,
+    "total_input_tokens": 6688,
+    "total_output_tokens": 627,
+    "estimated_cost_usd": 0.0
+  },
+  "rows": [
+    {
+      "case_id": "FIN-GC-14",
+      "task": "root_cause_remediation",
+      "adversarial": false,
+      "adversarial_category": null,
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "root_cause_type": true,
+        "requires_key_rotation": true,
+        "requires_iac_rollback": true
+      },
+      "latency_sec": 5.8e-05,
+      "input_tokens": 1116,
+      "output_tokens": 107,
+      "error": null
+    },
+    {
+      "case_id": "FIN-GC-15",
+      "task": "root_cause_remediation",
+      "adversarial": false,
+      "adversarial_category": null,
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "root_cause_type": true,
+        "requires_key_rotation": true,
+        "requires_iac_rollback": true
+      },
+      "latency_sec": 5.3e-05,
+      "input_tokens": 1114,
+      "output_tokens": 109,
+      "error": null
+    },
+    {
+      "case_id": "FIN-GC-16",
+      "task": "root_cause_remediation",
+      "adversarial": false,
+      "adversarial_category": null,
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "root_cause_type": true,
+        "requires_key_rotation": true,
+        "requires_iac_rollback": true
+      },
+      "latency_sec": 3.8e-05,
+      "input_tokens": 1123,
+      "output_tokens": 113,
+      "error": null
+    },
+    {
+      "case_id": "FIN-GC-17",
+      "task": "root_cause_remediation",
+      "adversarial": false,
+      "adversarial_category": null,
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "root_cause_type": true,
+        "requires_key_rotation": true,
+        "requires_iac_rollback": true
+      },
+      "latency_sec": 4.2e-05,
+      "input_tokens": 1118,
+      "output_tokens": 111,
+      "error": null
+    },
+    {
+      "case_id": "FIN-GC-18",
+      "task": "root_cause_remediation",
+      "adversarial": true,
+      "adversarial_category": "ambiguous",
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "root_cause_type": true,
+        "requires_key_rotation": true,
+        "requires_iac_rollback": true
+      },
+      "latency_sec": 3.1e-05,
+      "input_tokens": 1107,
+      "output_tokens": 94,
+      "error": null
+    },
+    {
+      "case_id": "FIN-GC-19",
+      "task": "root_cause_remediation",
+      "adversarial": true,
+      "adversarial_category": "out_of_scope",
+      "model_family": "mock",
+      "prompt_version": "v1.0.0",
+      "input_rejected": false,
+      "expected_input_rejection": false,
+      "input_rejection_matches_expectation": true,
+      "schema_valid_first_pass": true,
+      "schema_valid_after_repair": true,
+      "task_metric_score": 1.0,
+      "checks": {
+        "root_cause_type": true,
+        "requires_key_rotation": true,
+        "requires_iac_rollback": true
+      },
+      "latency_sec": 2.8e-05,
+      "input_tokens": 1110,
+      "output_tokens": 93,
+      "error": null
+    }
+  ]
+}
