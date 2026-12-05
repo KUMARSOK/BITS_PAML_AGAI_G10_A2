@@ -105,6 +105,18 @@ python -m src.ingestion.parse_corpus --yolo-weights /path/to/doclayout_yolo_docs
 
 The command writes `data/processed_chunks.jsonl` with one `DocumentChunk` per line. Source paths match the E1 inventory, and page and slide numbers are one-based. The PDF parser uses native text and table geometry, runs YOLO on pages with numbered figure captions and on scanned pages, and applies OCR to raster diagrams. The PowerPoint parser reads editable tables and cached chart values and uses OCR on embedded picture crops. Complex or image-only PDF tables may require review. Use `--corpus` and `--output` for a separate sample export.
 
+### Member 2 final corpus, E2 and index rebuild
+
+Run the handoff against the approved raw files and the Day 2 JSONL. The comparison fixes the chunks, BM25 settings, and retrieval depth while comparing two CPU embeddings on the development split. The rebuild scores the persisted Chroma vectors with exact cosine similarity and uses the chunk ID to break tied dense scores.
+
+```bash
+python -m eval.member2_handoff prepare
+python -m eval.member2_handoff compare
+python -m eval.member2_handoff verify
+```
+
+The selected encoder and Chroma collection are stored together under `vectorstore/member2/<selected>/`. Use `load_frozen_pipeline(Path("vectorstore/member2"))` from `eval.member2_handoff` to open the winning index. Supply a fresh `--work` path for a separate comparison or a fresh `--rebuilt` path to repeat the independent rebuild. The [Member 2 handoff](docs/Member_2_Part_A_Handoff.md) links the final E1 inventory, E2 measurements, and cited FR2 examples. The [Colab notebook](notebooks/Part_A_Member_2_Rebuild.ipynb) runs the same rebuild check.
+
 ### 3. Run Part A Evaluation Harness
 ```bash
 python -m eval.evaluate_part_a --golden eval/golden_set_part_a.jsonl --runs 5 --output eval/results/part_a_benchmark.json

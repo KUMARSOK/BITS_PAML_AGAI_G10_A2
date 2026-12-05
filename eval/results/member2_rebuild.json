@@ -1,0 +1,9 @@
+{
+  "configuration": "lsa",
+  "chunks": 20056,
+  "questions": 30,
+  "matching_ordered_top_k": 30,
+  "top_k": 5,
+  "prepared_sha256": "eee55b4d87e666f2a8301b2ac5ef7c6eac35edb93ea77b628f8c505b4d8a587c",
+  "ranking_sha256": "aa10321513aa74be39570d6ffeb6333a4cbcb5608e787595809f460e9aa93f73"
+}

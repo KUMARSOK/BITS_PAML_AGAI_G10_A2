@@ -110,6 +110,21 @@ class TestPDFIngestion(unittest.TestCase):
             self.assertIn("| Region | Natural gas | Coal | Wind |", table.content)
             self.assertIn("| North | 215.1 | 310.6 | 190.4 |", table.content)
 
+    def test_native_figure_caption_excludes_contents_entry(self):
+        import pymupdf
+
+        from src.ingestion.prepare_handoff import _captions, matching_caption
+
+        with pymupdf.open() as pdf:
+            page = pdf.new_page()
+            page.insert_text((40, 80), "Figure 2. Contents entry ................ 7")
+            page.insert_text((42, 119), "Figure 2. Battery installations by region")
+            captions = list(_captions(page))
+            self.assertEqual(
+                matching_caption(pymupdf.Rect(40, 125, 490, 320), captions),
+                "Figure 2. Battery installations by region",
+            )
+
     @unittest.skipUnless(shutil.which("tesseract"), "Tesseract unavailable")
     def test_detected_pdf_crop_and_scanned_page_use_real_ocr(self):
         import pymupdf

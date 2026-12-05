@@ -201,6 +201,7 @@ class HybridMultimodalStore:
         persist_dir: Optional[str | Path] = None,
         collection_name: Optional[str] = None,
         chroma_client: Any = None,
+        exact_dense: bool = False,
     ) -> None:
         self.dense_weight = dense_weight
         self.bm25_weight = bm25_weight
@@ -209,6 +210,7 @@ class HybridMultimodalStore:
         self.enable_cache = enable_cache
         self.cache_max_entries = max(1, cache_max_entries)
         self.embed_fn = embed_fn
+        self.exact_dense = exact_dense
         self.persist_dir = str(persist_dir) if persist_dir else None
         self.collection_name = collection_name or "g10_multimodal_corpus"
 
@@ -264,7 +266,10 @@ class HybridMultimodalStore:
         """Hydrate in-memory chunk metadata and BM25 index from a persisted Chroma collection."""
         if self._chroma_collection is None:
             return 0
-        payload = self._chroma_collection.get(include=["documents", "metadatas"])
+        include = ["documents", "metadatas"]
+        if self.exact_dense:
+            include.append("embeddings")
+        payload = self._chroma_collection.get(include=include)
         ids = payload.get("ids") or []
         docs = payload.get("documents") or []
         metas = payload.get("metadatas") or []
@@ -288,9 +293,16 @@ class HybridMultimodalStore:
                     metadata=extra,
                 )
             )
-        self._chunks = loaded
+        if self.exact_dense and loaded:
+            import numpy as np
+
+            order = sorted(range(len(loaded)), key=lambda index: loaded[index].chunk_id)
+            self._chunks = [loaded[index] for index in order]
+            self._vectors = np.asarray(payload["embeddings"], dtype=np.float32)[order]
+        else:
+            self._chunks = loaded
+            self._vectors = []
         self._cache.clear()
-        self._vectors = []
         self._rebuild_lexical_index()
         return len(self._chunks)
 
@@ -301,6 +313,8 @@ class HybridMultimodalStore:
     def index_chunks(self, chunks: Iterable[DocumentChunk]) -> int:
         """Build/rebuild hybrid BM25 + dense vector index over standardized chunks."""
         self._chunks = list(chunks)
+        if self.exact_dense:
+            self._chunks.sort(key=lambda chunk: chunk.chunk_id)
         self._cache.clear()
         self._rebuild_lexical_index()
         if not self._chunks:
@@ -316,12 +330,17 @@ class HybridMultimodalStore:
             self._vectors = [_hashed_tfidf_embedding(toks, self._idf) for toks in self._chunk_tokens]
 
         if self._chroma_collection is not None:
-            self._chroma_collection.upsert(
-                ids=[c.chunk_id for c in self._chunks],
-                documents=[c.content for c in self._chunks],
-                embeddings=self._vectors,
-                metadatas=[_chunk_to_chroma_metadata(c) for c in self._chunks],
-            )
+            get_limit = getattr(self._chroma_client, "get_max_batch_size", None)
+            batch_size = get_limit() if get_limit else getattr(self._chroma_client, "max_batch_size", len(self._chunks))
+            for start in range(0, len(self._chunks), batch_size):
+                stop = start + batch_size
+                batch = self._chunks[start:stop]
+                self._chroma_collection.upsert(
+                    ids=[chunk.chunk_id for chunk in batch],
+                    documents=[chunk.content for chunk in batch],
+                    embeddings=self._vectors[start:stop],
+                    metadatas=[_chunk_to_chroma_metadata(chunk) for chunk in batch],
+                )
         return len(self._chunks)
 
     @staticmethod
@@ -379,7 +398,15 @@ class HybridMultimodalStore:
         bm25_scores = {idx: max(0.0, float(raw_bm25[idx])) for idx in eligible_indices}
         pool_k = max(top_k, self.candidate_pool_k)
 
-        if self._chroma_collection is not None:
+        if self.exact_dense:
+            import numpy as np
+
+            indices = np.asarray(eligible_indices)
+            matrix = np.asarray(self._vectors, dtype=np.float32)
+            values = np.einsum("ij,j->i", matrix[indices], np.asarray(q_vec, dtype=np.float32))
+            dense_scores = {idx: max(0.0, float(score)) for idx, score in zip(eligible_indices, values)}
+            dense_ranked = sorted(eligible_indices, key=lambda idx: (-dense_scores[idx], self._chunks[idx].chunk_id))[:pool_k]
+        elif self._chroma_collection is not None:
             where = _build_chroma_where(filters, blocked_sensitivities)
             query_kwargs: Dict[str, Any] = {
                 "query_embeddings": [q_vec],
