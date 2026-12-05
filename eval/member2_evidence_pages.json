@@ -1,0 +1,10 @@
+{
+  "Q23": {"original_page": 4, "evidence_pages": [6], "reason": "CCATS Figure 1 is drawn on PDF page 6. Page 4 lists figures."},
+  "Q24": {"original_page": 4, "evidence_pages": [11], "reason": "The CCATS Figure 2 enhanced oil recovery map is drawn on PDF page 11."},
+  "Q25": {"original_page": 5, "evidence_pages": [29], "reason": "The EMM Figure 2 Cross-State Air Pollution Rule map is drawn on PDF page 29."},
+  "Q26": {"original_page": 5, "evidence_pages": [7], "reason": "The EMM Figure 1 supply-region map is drawn on PDF page 7."},
+  "Q27": {"original_page": 5, "evidence_pages": [11, 13, 14], "reason": "Battery Storage Figures 1, 3 and 4 are drawn on these PDF pages."},
+  "Q28": {"original_page": 5, "evidence_pages": [12], "reason": "Battery Storage Figure 2 is drawn on PDF page 12."},
+  "Q29": {"original_page": 4, "evidence_pages": [14, 15], "reason": "AEO2023 Narrative Figures 3 and 4 are drawn on these PDF pages."},
+  "Q30": {"original_page": 4, "evidence_pages": [12, 14], "reason": "AEO2023 Narrative Figures 1 and 2 are drawn on these PDF pages."}
+}

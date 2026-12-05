@@ -1,0 +1,24 @@
+{
+  "documents": 113,
+  "pdf_pages": 2553,
+  "pptx_slides": 535,
+  "files_by_format": {
+    "pdf": 86,
+    "pptx": 27
+  },
+  "chunks_by_modality": {
+    "table": 10242,
+    "text": 3288,
+    "image": 6526
+  },
+  "regions_by_modality": {
+    "image": 3111,
+    "table": 1395,
+    "text": 2771
+  },
+  "labeled_table_rows": 62,
+  "image_chunks_with_native_caption": 56,
+  "baseline_sha256": "b2a6b43f2a8571fc9863d006f4197a382ce718fcd2392d8c8860fce9a7f57d15",
+  "prepared_sha256": "eee55b4d87e666f2a8301b2ac5ef7c6eac35edb93ea77b628f8c505b4d8a587c",
+  "inventory_sha256": "9db18439ed64f9eb9611477d6dbfa27e6feadef344b1ac8b20603293f85b8b82"
+}

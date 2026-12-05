@@ -1,0 +1,3 @@
+configuration,embedding_dimensions,documents,chunks,dev_questions,top_k,source_hit,source_rr,gold_page_hit,evidence_hit,evidence_rr,evidence_page_coverage
+hashed_tfidf,512,113,20056,15,5,0.8666666666666667,0.8333333333333334,0.26666666666666666,0.26666666666666666,0.26666666666666666,0.26666666666666666
+lsa,128,113,20056,15,5,0.8,0.8,0.4,0.4,0.36666666666666664,0.4

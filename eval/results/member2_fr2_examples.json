@@ -1,0 +1,69 @@
+[
+  {
+    "configuration": "lsa",
+    "modality": "text",
+    "question": "What does the Carbon Capture, Allocation, Transportation, and Sequestration (CCATS) Module in NEMS model and project?",
+    "worked_answer": "CCATS models capture, transport, and storage of energy-related CO₂ across the United States.",
+    "pipeline_answer": "The Carbon Capture, Allocation, Transportation, and Sequestration (CCATS) Module in the National [aeo_modeling/aeo2026_ccats_assumptions.pdf, p.6] Note: CCS=carbon capture, allocation, transportation, and sequestration [aeo_modeling/aeo2026_ccats_assumptions.pdf, p.6] Energy Modeling System (NEMS) models and projects the capture, transport, and storage of energy- [aeo_modeling/aeo2026_ccats_assumptions.pdf, p.6]",
+    "filters": {
+      "modality": "text",
+      "source": "aeo_modeling/aeo2026_ccats_assumptions.pdf",
+      "page": [
+        6
+      ]
+    },
+    "citation": {
+      "chunk_id": "aeo_modeling/aeo2026_ccats_assumptions.pdf_p6_text_body_0",
+      "source": "aeo_modeling/aeo2026_ccats_assumptions.pdf",
+      "page": 6,
+      "modality": "text",
+      "snippet": "April 2026\nOverview\nThe Carbon Capture, Allocation, Transportation, and Sequestration (CCATS) Module in the National\nEnergy Modeling System "
+    },
+    "retrieved_evidence": "April 2026 Overview The Carbon Capture, Allocation, Transportation, and Sequestration (CCATS) Module in the National Energy Modeling System (NEMS) models and projects the capture, transport, and storage of energy- related carbon dioxide (CO2) across the United States. The CCATS module represents three distinct components of CO2 flow as interconnected nodes in a network (Figure 1): • Supply sites: Facilities where CO2 is captured from various sources, including electric power generation, ethanol production, natural gas processing, hydrogen production, cement production, direct air capture (DAC), as well as naturally occurring source of CO2. • Trans-shipment points: Points "
+  },
+  {
+    "configuration": "lsa",
+    "modality": "table",
+    "question": "In SEDS Table CO2.1 (2024), what are Alabama's CO2 emissions from coal, natural gas, and motor gasoline in thousand metric tons?",
+    "worked_answer": "Alabama's 2024 emissions were 22,850 from coal, 41,799 from natural gas, and 25,782 from motor gasoline, in thousand metric tons.",
+    "pipeline_answer": "Total CO2 emissions estimates from energy consumption by source, 2024 (thousand metric tons of carbon dioxide (CO2)) [seds_2024/sum_co2_tot.pdf, p.1] Table CO2.1. [seds_2024/sum_co2_tot.pdf, p.1] Natural gas: 41,799 [seds_2024/sum_co2_tot.pdf, p.1]",
+    "filters": {
+      "modality": "table",
+      "source": "seds_2024/sum_co2_tot.pdf",
+      "page": [
+        1
+      ],
+      "row_label": "Alabama"
+    },
+    "citation": {
+      "chunk_id": "seds_2024/sum_co2_tot.pdf_p1_table_table_1_0_row_1",
+      "source": "seds_2024/sum_co2_tot.pdf",
+      "page": 1,
+      "modality": "table",
+      "snippet": "Table CO2.1. Total CO2 emissions estimates from energy consumption by source, 2024 (thousand metric tons of carbon dioxide (CO2))\nState: Ala"
+    },
+    "retrieved_evidence": "Table CO2.1. Total CO2 emissions estimates from energy consumption by source, 2024 (thousand metric tons of carbon dioxide (CO2)) State: Alabama Coal: 22,850 Natural gas: 41,799 Asphalt and road oil: — Aviation gasoline: 27 Distillate fuel oil: 11,099 HGL: 435 Jet fuel: 789 Petroleum Kerosene: 4 Lubricants: 121 Motor gasoline: 25,782 Petroleum coke: — Residual fuel oil: 589 Other: 830 Total (column 15): 39,675 Total (column 16): 104,323"
+  },
+  {
+    "configuration": "lsa",
+    "modality": "image",
+    "question": "What metric is plotted by region in Figure 2 of the U.S. Battery Storage Market Trends report?",
+    "worked_answer": "Figure 2 plots the number of large-scale battery storage installations by region in 2019.",
+    "pipeline_answer": "Large-scale battery storage installations by region (2019) [technical_reports/battery_storage_2021.pdf, p.12]",
+    "filters": {
+      "modality": "image",
+      "source": "technical_reports/battery_storage_2021.pdf",
+      "page": [
+        12
+      ]
+    },
+    "citation": {
+      "chunk_id": "technical_reports/battery_storage_2021.pdf_p12_image_figure_1_0",
+      "source": "technical_reports/battery_storage_2021.pdf",
+      "page": 12,
+      "modality": "image",
+      "snippet": "Figure 2. Large-scale battery storage installations by region (2019)\nPJM \n302 MW \nISO-NE \n62 MW \nAK/HI \n199 MWh \npower capacity  \nmegawatts "
+    },
+    "retrieved_evidence": "Figure 2. Large-scale battery storage installations by region (2019) PJM 302 MW ISO-NE 62 MW AK/HI 199 MWh power capacity megawatts (MW) 40 MW 1 MW Figure 2. Large-scale battery storage installations by region (2019) energy capacity megawatthours (MWh) CAISO 617 MWh ISO-NE 145 MWh PJM 190 MWh 120 MWh 1 MWh NYISO 94 MWh MISO 73 MWh ERCOT 106 MWh CAISO 199 MW MISO 45 MW NYISO 33 MW AK/HI 108 MW ERCOT 114 MW Southeast 25 MW SPP 15 MW SPP 30 MWh Southeast 68 MWh West 138 MWh West 66 MW Figure 2. Large-scale battery storage installations by region (2019) SPP MISO eia) power capacity 15 MW 45 MW megawatts (MW) NYISO West 33 MW 66 MW \\ f ISO-NE 62 MW CAISO PJM 199 MW ° .4 302 MW"
+  }
+]
