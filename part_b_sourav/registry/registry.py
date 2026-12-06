@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
 
@@ -35,9 +35,9 @@ class PromptRegistry:
         self._prompts.clear()
         for yaml_path in sorted(self.prompts_dir.glob("*.yaml")):
             data = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
-            name = data.get("prompt_name")
+            name = data.get("id") or data.get("prompt_name")
             if not name:
-                raise ValueError(f"{yaml_path} is missing 'prompt_name'.")
+                raise ValueError(f"{yaml_path} is missing 'id' / 'prompt_name'.")
             self._prompts[name] = data
 
     def list_prompts(self) -> List[str]:
@@ -55,7 +55,13 @@ class PromptRegistry:
             raise PromptNotFoundError(f"Unknown prompt '{prompt_name}'. Available: {self.list_prompts()}")
         return self._prompts[prompt_name]
 
-    def get(self, prompt_name: str, version: str = "latest") -> Dict[str, Any]:
+    def get(
+        self,
+        prompt_name: str,
+        version: str = "latest",
+        model: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Return a versioned prompt entry, optionally resolving a model_variant."""
         spec = self._get_spec(prompt_name)
         resolved = self.latest_version(prompt_name) if version == "latest" else version
         if resolved not in spec["versions"]:
@@ -63,9 +69,28 @@ class PromptRegistry:
                 f"Unknown version '{version}' for '{prompt_name}'. Available: {self.list_versions(prompt_name)}"
             )
         payload = dict(spec["versions"][resolved])
+        payload["id"] = spec.get("id", prompt_name)
         payload["prompt_name"] = prompt_name
         payload["version"] = resolved
+        payload["owner"] = spec.get("owner")
+        payload["task_type"] = spec.get("task_type")
+        payload["description"] = spec.get("description")
+        payload["input_schema"] = spec.get("input_schema")
         payload["output_schema"] = spec.get("output_schema")
+        if model is not None:
+            variants = payload.get("model_variants", {})
+            if model in variants:
+                payload["selected_model_variant"] = variants[model]
+            else:
+                matched = next(
+                    (v for v in variants.values() if v.get("model_name") == model),
+                    None,
+                )
+                if matched is None:
+                    raise PromptNotFoundError(
+                        f"Model '{model}' missing for '{prompt_name}' '{resolved}'."
+                    )
+                payload["selected_model_variant"] = matched
         return payload
 
     def model_variant(self, prompt_name: str, version: str, model_family: str) -> Dict[str, Any]:

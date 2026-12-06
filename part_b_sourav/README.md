@@ -14,7 +14,7 @@ Self-contained under `part_b_sourav/` with zero dependency on Part A `src/`.
 | 4 | `stakeholder_finops_brief` | v1.0.0 | 1,089 | `StakeholderBriefOutput` |
 | **Total** | | | **4,895** | |
 
-Every prompt specifies `model_variants` across all 3 required open-weight model families (`Qwen 2.5 14B Instruct`, `DeepSeek-R1 14B` with `strip_think_tags: true`, and `OpenAI gpt-oss-20b`). Zero closed/proprietary model APIs are used.
+Token counts above use `tiktoken` (`cl100k_base` BPE). Each YAML prompt carries full registry metadata (`id`, `version`, `owner`, `task_type`, `input_schema`, `output_schema`, `default_params`, `created_at`, `changelog`, `model_variants`) across all 3 required open-weight model families (`Qwen`, `DeepSeek-R1` with `strip_think_tags: true`, and `OpenAI gpt-oss-20b`), retrievable via `PromptRegistry().get(id, version=..., model=...)`. Zero closed/proprietary model APIs are used.
 
 ## Quick Start (One-Command Reproducible Offline Check)
 
@@ -22,13 +22,13 @@ Every prompt specifies `model_variants` across all 3 required open-weight model 
 # 1. Verify >= 4,000 meaningful tokens total and >= 500 per prompt
 python part_b_sourav/token_count.py
 
-# 2. Run unit & business-rule tests
+# 2. Run unit & business-rule tests (17 tests)
 python -m pytest part_b_sourav/tests -v
 
-# 3. Run full 24-case evaluation (offline deterministic mock simulator)
+# 3. One-command reproducible evaluation (offline deterministic mock simulator)
 python part_b_sourav/eval/evaluate.py --model mock
 
-# 4. Run single-task or version comparison (v1.0.0 vs v1.1.0)
+# 4. Run version comparison (v1.0.0 vs v1.1.0)
 python part_b_sourav/eval/evaluate.py --model mock --task anomaly_triage --prompt-version v1.0.0
 python part_b_sourav/eval/evaluate.py --model mock --task anomaly_triage --prompt-version v1.1.0
 
@@ -37,7 +37,7 @@ python part_b_sourav/eval/evaluate.py --model qwen
 python part_b_sourav/eval/evaluate.py --model deepseek
 python part_b_sourav/eval/evaluate.py --model gpt_oss
 
-# 6. Rebuild Part B Word report
+# 6. Rebuild Part B Word & PDF reports (<= 8 pages: Part_B_Report_Sourav.docx + report.pdf)
 python part_b_sourav/docs/build_part_b_report.py
 ```
 
