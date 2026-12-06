@@ -234,7 +234,8 @@ def build_report() -> None:
         r.font.color.rgb = RGBColor(0x1B, 0x36, 0x5D)
     add_para(
         doc,
-        "Member 1: Sourav | Domain: Nimbus Cloud Ops (FinOps & SRE Triage) | Repo: BITS_PAML_AGAI_G10_A2/part_b_sourav",
+        "Member 1: Sourav | Domain: Nimbus Cloud Ops (FinOps & SRE Triage)\n"
+        "GitHub: https://github.com/KUMARSOK/BITS_PAML_AGAI_G10_A2/tree/main/part_b_sourav",
     )
 
     # -----------------------------------------------------------------------
