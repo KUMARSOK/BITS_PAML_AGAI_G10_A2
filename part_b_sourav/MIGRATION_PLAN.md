@@ -47,3 +47,13 @@ Live 24-case runs were executed via local Ollama (`16 GB` RAM, CPU-only Hyper-V 
 - **`anomaly_triage` -> `gpt-oss:20b` (once GPU-hosted) / `qwen2.5:3b` (CPU fallback):** `gpt-oss:20b` delivered `1.0` accuracy and `1.0` 1st-pass validity on `anomaly_triage` (outperforming `qwen2.5:3b` at `0.8214`), but stays behind a GPU-endpoint canary flag until P95 latency drops below `90s`.
 - **`deepseek-r1:1.5b` -> Rejected:** Verbose `<think>` reasoning consumed `27,977` output tokens (`9.5x` Qwen), exceeded `90s` P95 (`174.34s`), and caused JSON truncation on `7/22` cases (`0.6818` post-repair validity).
 
+## 6. Prompt Version Comparison (`anomaly_triage`: `v1.0.0` vs. `v1.1.0`)
+| Provider / Version | 1st-Pass Valid | Post-Repair Valid | Avg Task Metric | P50 / P95 (s) | In / Out Tokens |
+|---|---|---|---|---|---|
+| `mock` (`v1.0.0`) | 1.0 | 1.0 | 1.0 | 0.00 / 0.00 | 3,832 / 696 |
+| `mock` (`v1.1.0`) | 1.0 | 1.0 | 1.0 | 0.00 / 0.00 | 10,664 / 696 |
+| `qwen2.5:3b` (`v1.0.0`) | 0.0000 | 0.5714 | 0.3214 | 33.50 / 45.67 | 9,066 / 1,907 |
+| `qwen2.5:3b` (`v1.1.0`) | 0.8571 | 1.0000 | 0.8214 | 18.31 / 41.86 | 13,196 / 838 |
+
+Adding the explicit SLA lookup table, `prod` 2x-baseline `SEV4_low` guard, and 3 worked examples in `v1.1.0` lifted `qwen2.5:3b` first-pass schema validity from `0.0` to `0.8571`, post-repair validity from `0.5714` to `1.0`, and task metric from `0.3214` to `0.8214` while cutting output tokens by `56%` and P50 latency by `45%` by eliminating repair retries.
+

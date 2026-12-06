@@ -1,11 +1,20 @@
+id: root_cause_remediation
 prompt_name: root_cause_remediation
-output_schema: RootCauseOutput
+owner: sourav-finops@nimbus-example.test
+task_type: diagnosis_planning
+input_schema: schemas.business_models.RootCauseInput
+output_schema: schemas.business_models.RootCauseOutput
 description: >
   Diagnoses technical root causes of cloud cost spikes from sanitized telemetry and
   recent deployment history, producing actionable remediation steps and savings estimates.
 
 versions:
   v1.0.0:
+    created_at: "2026-12-03"
+    default_params:
+      temperature: 0.0
+      max_tokens: 750
+      seed: 42
     changelog: >
       Initial release covering 5 infrastructure root causes plus insufficient_telemetry
       and out_of_scope safeguards with confidence/savings caps.

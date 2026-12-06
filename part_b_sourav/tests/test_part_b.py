@@ -204,6 +204,31 @@ class TestPromptRegistryAndTokens(unittest.TestCase):
             self.assertIn("model_name", mv)
         self.assertTrue(self.registry.model_variant("anomaly_triage", "v1.1.0", "deepseek")["strip_think_tags"])
 
+    def test_prompt_metadata_fields_and_get_with_model(self) -> None:
+        required_keys = (
+            "id",
+            "version",
+            "owner",
+            "description",
+            "task_type",
+            "input_schema",
+            "output_schema",
+            "template",
+            "model_variants",
+            "default_params",
+            "changelog",
+            "created_at",
+        )
+        for name in self.registry.list_prompts():
+            entry = self.registry.get(name, version="latest", model="qwen")
+            for key in required_keys:
+                self.assertIn(key, entry, f"{name} missing required metadata key '{key}'")
+            self.assertIn("selected_model_variant", entry)
+            self.assertIn("temperature", entry["default_params"])
+
+        by_model_name = self.registry.get("anomaly_triage", version="v1.1.0", model="gpt-oss:20b")
+        self.assertEqual(by_model_name["selected_model_variant"]["model_name"], "gpt-oss:20b")
+
     def test_unknown_prompt_raises(self) -> None:
         with self.assertRaises(PromptNotFoundError):
             self.registry.get("nonexistent_prompt")
