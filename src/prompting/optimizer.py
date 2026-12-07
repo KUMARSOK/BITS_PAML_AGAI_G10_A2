@@ -14,6 +14,8 @@ class OptimizationStep:
     prompt_instruction: str
     dev_score: float
     feedback: str
+    change_applied: str
+    accepted: bool
 
 
 def render_prompt(
@@ -69,6 +71,8 @@ class SelfImprovingPromptOptimizer:
                     prompt_instruction=candidate,
                     dev_score=round(score, 4),
                     feedback=feedback,
+                    change_applied=hint,
+                    accepted=improved,
                 )
             )
             if improved:

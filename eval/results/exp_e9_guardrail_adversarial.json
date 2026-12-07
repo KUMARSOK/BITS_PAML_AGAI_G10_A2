@@ -7,6 +7,6 @@
     "out_of_scope": 1,
     "dos": 1
   },
-  "max_guardrail_latency_sec": 5.2e-05,
+  "max_guardrail_latency_sec": 0.000161,
   "fr4_pass": true
 }

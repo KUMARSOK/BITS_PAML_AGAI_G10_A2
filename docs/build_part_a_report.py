@@ -80,6 +80,30 @@ def build_report() -> None:
         ["Metadata Ontology Fields (Task A5)", "doc_type/modality/section/topic/source/page/sensitivity", "configs/ontology.yaml (v1.0)"],
     ])
 
+    doc.add_paragraph(
+        "Metadata Ontology Schema Specification (configs/ontology.yaml, Task A5, Owner: Anisha M3): "
+        "every DocumentChunk carries the typed/required fields below, which jointly drive citation "
+        "rendering, metadata-filtered retrieval (FR2), and pre-generation sensitivity exclusion."
+    )
+    add_table(doc, ["Field", "Type", "Required", "Description"], [
+        ["doc_id", "string", "Yes", "Stable unique identifier for the source document (content hash / filename slug)."],
+        ["source", "string", "Yes", "Corpus-relative file path; rendered into citation placeholders [source, p.page]."],
+        ["page", "integer (>=1)", "Yes", "One-based page (PDF) or slide (PPTX) number the chunk was extracted from."],
+        ["doc_type", "enum", "Yes (default: pdf)", "Document category; drives citation formatting and naive-baseline token estimate."],
+        ["modality", "enum", "Yes (default: text)", "text / table / image; drives metadata-filtered retrieval and citation suffix."],
+        ["section", "string", "No (default: body)", "Logical document section/heading the chunk belongs to."],
+        ["topic", "enum", "No (default: general)", "Coarse subject-matter tag for topic-scoped filtering and ablation slicing."],
+        ["sensitivity", "enum", "Yes (default: public)", "Access-control tier; 'restricted' chunks are excluded pre-generation by GuardrailEngine."],
+    ])
+    doc.add_paragraph(
+        "Placeholder & Filtering Examples: citation template [{source}, p.{page} | {modality}] renders as "
+        "[aeo_modeling/aeo2026_ccats_assumptions.pdf, p.8 | table]. Example metadata filters passed to "
+        "HybridMultimodalStore.search(filters=...): {\"modality\": \"table\"} restricts to table-only chunks; "
+        "{\"topic\": \"benchmarking\", \"sensitivity_blocklist\": [\"restricted\"]} scopes to one topic while "
+        "excluding restricted content; {\"doc_type\": \"pptx\", \"modality\": \"image\"} scopes a query to "
+        "slide-deck diagrams only (see configs/ontology.yaml `examples:` section for the full list)."
+    )
+
     doc.add_heading("2. System Architecture (HLD & LLD) & Constraint Mapping (Task A2, A3)", level=1)
     doc.add_paragraph(
         "Owner: Sourav (M1). High-Level Architecture (HLD): User Query -> Input Guardrail "
@@ -146,22 +170,48 @@ def build_report() -> None:
         "fidelity and was selected as the pipeline's active_prompt_variant (configs/config.yaml)."
     )
     e7_rows = [
-        [name.replace("_", " ").title(), v.get("avg_answer_f1", "TBD"), v.get("avg_input_tokens", "TBD"), v.get("avg_output_tokens", "TBD"), v.get("avg_latency_sec", "TBD")]
+        [
+            name.replace("_", " ").title(),
+            v.get("avg_answer_f1", "TBD"),
+            v.get("avg_input_tokens", "TBD"),
+            v.get("avg_output_tokens", "TBD"),
+            v.get("avg_latency_sec", "TBD"),
+            v.get("p50_latency_sec", "TBD"),
+            v.get("p95_latency_sec", "TBD"),
+            v.get("consistency_rate", "TBD"),
+        ]
         for name, v in e7.get("variants", {}).items()
     ]
-    add_table(doc, ["Prompt Variant (E7, Dev Split)", "Avg Answer F1", "Avg Input Tokens", "Avg Output Tokens", "Avg Latency (s)"], e7_rows or [["TBD", "TBD", "TBD", "TBD", "TBD"]])
+    add_table(
+        doc,
+        ["Prompt Variant (E7, Dev Split)", "Avg Answer F1", "Avg In Tok", "Avg Out Tok", "Avg Lat (s)", "P50 Lat (s)", "P95 Lat (s)", f"Consistency ({e7.get('consistency_runs', 3)} runs)"],
+        e7_rows or [["TBD"] * 8],
+    )
     doc.add_paragraph(f"Best-performing variant (E7): {e7.get('best_variant', 'TBD')}.")
 
     doc.add_paragraph(
         "The self-improving prompt loop (E8, FR5) critiques and rewrites the base instruction over "
         ">=3 iterations strictly on the Dev split, retaining only refinements that do not regress "
-        "the dev score (critique-and-retain strategy)."
+        "the dev score (critique-and-retain strategy). The iteration-by-iteration log below records "
+        "the specific change applied, the resulting Dev score, whether it was kept, and the full "
+        "prompt text evaluated at that step."
     )
     add_table(doc, ["Self-Improving Loop (E8)", "Value"], [
         ["Initial Dev Score", e8.get("initial_score", "TBD")],
         ["Best Dev Score (>=3 iters)", e8.get("best_score", "TBD")],
         ["Improvement", f"{e8.get('improvement_pct', 'TBD')}%"],
     ])
+    e8_iterations = e8.get("iterations", [])
+    add_table(
+        doc,
+        ["Iter", "Change Applied (Critique)", "Dev Score", "Kept?"],
+        [[it.get("iteration"), it.get("change_applied", "TBD"), it.get("dev_score", "TBD"), "Yes" if it.get("accepted") else "No"] for it in e8_iterations]
+        or [["TBD", "TBD", "TBD", "TBD"]],
+    )
+    if e8_iterations:
+        doc.add_paragraph("Full prompt instruction text evaluated at each E8 iteration:")
+        for it in e8_iterations:
+            doc.add_paragraph(f"Iteration {it.get('iteration')} ({it.get('dev_score')}, {'kept' if it.get('accepted') else 'reverted'}): {it.get('prompt_instruction', '')}")
 
     doc.add_paragraph(
         "Guardrail robustness (E9, Task A5) was stress-tested with an adversarial suite covering "

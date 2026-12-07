@@ -257,6 +257,7 @@ class OpenAICompatibleClient:
         max_output_tokens: int = 700,
         timeout_sec: float = 60.0,
         strip_think: bool = False,
+        seed: Optional[int] = None,
         client: Any = None,
     ) -> None:
         self.family = family
@@ -267,6 +268,7 @@ class OpenAICompatibleClient:
         self.max_output_tokens = max_output_tokens
         self.timeout_sec = timeout_sec
         self.strip_think = strip_think
+        self.seed = seed
         self._client = client
 
     def _get_client(self) -> Any:
@@ -278,12 +280,23 @@ class OpenAICompatibleClient:
 
     def complete(self, task: str, system: str, user: str, template_vars: Dict[str, Any]) -> ModelResponse:
         t0 = time.perf_counter()
-        resp = self._get_client().chat.completions.create(
+        create_kwargs: Dict[str, Any] = dict(
             model=self.model_name,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             temperature=self.temperature,
             max_tokens=self.max_output_tokens,
         )
+        if self.seed is not None:
+            # Deterministic sampling for reproducible evaluation runs (Day 12
+            # evaluation-setup requirement). Most OpenAI-compatible server
+            # implementations (Ollama, vLLM) accept `seed` directly; some
+            # route it under `extra_body` instead, so try both.
+            try:
+                resp = self._get_client().chat.completions.create(seed=self.seed, **create_kwargs)
+            except TypeError:
+                resp = self._get_client().chat.completions.create(extra_body={"seed": self.seed}, **create_kwargs)
+        else:
+            resp = self._get_client().chat.completions.create(**create_kwargs)
         latency = time.perf_counter() - t0
         text = (resp.choices[0].message.content or "").strip()
         if self.strip_think:
@@ -314,13 +327,17 @@ def build_client(provider_name: str, config: Optional[Dict[str, Any]] = None) ->
 
     base_url = os.getenv(spec.get("base_url_env", ""), spec.get("base_url_default"))
     api_key = os.getenv(spec.get("api_key_env", ""), spec.get("api_key_default", "not-needed"))
+    model_name = os.getenv(spec.get("model_name_env", ""), spec.get("model_name"))
+    seed = spec.get("seed")
     return OpenAICompatibleClient(
         family=spec.get("family", provider_name),
-        model_name=spec["model_name"],
+        model_name=model_name,
         base_url=base_url,
         api_key=api_key,
         temperature=float(spec.get("temperature", 0.0)),
         max_output_tokens=int(spec.get("max_output_tokens", 700)),
         timeout_sec=float(spec.get("timeout_sec", 60)),
         strip_think=bool(spec.get("strip_think_tags", False)),
+        seed=int(seed) if seed is not None else None,
     )
+

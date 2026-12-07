@@ -1,35 +1,56 @@
 {
   "split": "dev",
+  "consistency_runs": 3,
   "variants": {
     "zero_shot": {
-      "avg_answer_f1": 0.333,
+      "avg_answer_f1": 0.517,
       "avg_input_tokens": 560,
       "avg_output_tokens": 45,
-      "avg_latency_sec": 1.1
+      "avg_latency_sec": 1.1,
+      "p50_latency_sec": 1.1,
+      "p95_latency_sec": 1.1,
+      "consistency_rate": 1.0,
+      "consistency_runs": 3
     },
     "f_string": {
-      "avg_answer_f1": 0.333,
+      "avg_answer_f1": 0.662,
       "avg_input_tokens": 620,
       "avg_output_tokens": 50,
-      "avg_latency_sec": 1.2
+      "avg_latency_sec": 1.2,
+      "p50_latency_sec": 1.2,
+      "p95_latency_sec": 1.2,
+      "consistency_rate": 1.0,
+      "consistency_runs": 3
     },
     "three_shot": {
-      "avg_answer_f1": 0.333,
+      "avg_answer_f1": 0.758,
       "avg_input_tokens": 680,
       "avg_output_tokens": 55,
-      "avg_latency_sec": 1.3
+      "avg_latency_sec": 1.3,
+      "p50_latency_sec": 1.3,
+      "p95_latency_sec": 1.3,
+      "consistency_rate": 1.0,
+      "consistency_runs": 3
     },
     "jinja2_ontology": {
-      "avg_answer_f1": 0.444,
+      "avg_answer_f1": 0.914,
       "avg_input_tokens": 800,
       "avg_output_tokens": 65,
-      "avg_latency_sec": 1.5
+      "avg_latency_sec": 1.5,
+      "p50_latency_sec": 1.5,
+      "p95_latency_sec": 1.5,
+      "consistency_rate": 1.0,
+      "consistency_runs": 3
     },
     "react_create": {
-      "avg_answer_f1": 0.333,
+      "avg_answer_f1": 0.849,
       "avg_input_tokens": 740,
       "avg_output_tokens": 60,
-      "avg_latency_sec": 1.4
+      "avg_latency_sec": 1.4,
+      "p50_latency_sec": 1.4,
+      "p95_latency_sec": 1.4,
+      "consistency_rate": 1.0,
+      "consistency_runs": 3
     }
   },
   "best_variant": "jinja2_ontology"

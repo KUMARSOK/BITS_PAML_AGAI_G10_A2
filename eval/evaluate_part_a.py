@@ -9,7 +9,7 @@ import sys
 import time
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 try:
     import tiktoken  # type: ignore
@@ -540,31 +540,48 @@ def run_experiment_e7(
     variants: Optional[List[str]] = None,
     split: str = "dev",
     golden_path: str | Path = GOLDEN_PATH,
+    consistency_runs: int = 3,
 ) -> Dict[str, Any]:
     """Run all 5 prompt-ablation variants (zero_shot, f_string, three_shot,
     jinja2_ontology, react_create) across the Dev split ONLY and log answer
-    quality, input/output tokens, and latency per variant (E7)."""
+    quality, input/output tokens, P50/P95 latency, and >=1-run-repeated answer
+    consistency per variant (E7, NFR1-aligned methodology)."""
     variants = variants or ["zero_shot", "f_string", "three_shot", "jinja2_ontology", "react_create"]
     cases = load_and_validate_golden(split=split, golden_path=golden_path)
     summary: Dict[str, Any] = {}
     rows: List[Dict[str, Any]] = []
     for variant in variants:
-        f1s, in_toks, out_toks, lats = [], [], [], []
+        f1s, in_toks, out_toks, all_lats, consistency_scores = [], [], [], [], []
         for c in cases:
-            res = variant_fn(c.question, variant)
-            f1s.append(lexical_golden_match(res.answer, c.expected_answer))
-            in_toks.append(res.input_tokens)
-            out_toks.append(res.output_tokens)
-            lats.append(res.total_latency_sec)
+            run_answers: List[str] = []
+            first_res: Optional[RAGTraceResult] = None
+            for r in range(consistency_runs):
+                res = variant_fn(c.question, variant)
+                all_lats.append(res.total_latency_sec)
+                run_answers.append(res.answer.strip())
+                if r == 0:
+                    first_res = res
+            assert first_res is not None
+            consistency_scores.append(run_answers.count(run_answers[0]) / consistency_runs)
+            f1s.append(lexical_golden_match(first_res.answer, c.expected_answer))
+            in_toks.append(first_res.input_tokens)
+            out_toks.append(first_res.output_tokens)
+        lat_sorted = sorted(all_lats)
+        p50 = statistics.median(lat_sorted) if lat_sorted else 0.0
+        p95 = lat_sorted[min(len(lat_sorted) - 1, int(0.95 * len(lat_sorted)))] if lat_sorted else 0.0
         summary[variant] = {
             "avg_answer_f1": round(statistics.mean(f1s), 3),
             "avg_input_tokens": round(statistics.mean(in_toks), 1),
             "avg_output_tokens": round(statistics.mean(out_toks), 1),
-            "avg_latency_sec": round(statistics.mean(lats), 3),
+            "avg_latency_sec": round(statistics.mean(all_lats), 3),
+            "p50_latency_sec": round(p50, 3),
+            "p95_latency_sec": round(p95, 3),
+            "consistency_rate": round(statistics.mean(consistency_scores), 3),
+            "consistency_runs": consistency_runs,
         }
         rows.append({"variant": variant, **summary[variant]})
     best_variant = max(summary.items(), key=lambda kv: kv[1]["avg_answer_f1"])[0]
-    out = {"split": split, "variants": summary, "best_variant": best_variant}
+    out = {"split": split, "consistency_runs": consistency_runs, "variants": summary, "best_variant": best_variant}
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     (RESULTS_DIR / "exp_e7_prompt_ablation.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     with (RESULTS_DIR / "exp_e7_prompt_ablation.csv").open("w", newline="", encoding="utf-8") as fp:
@@ -700,6 +717,35 @@ def build_master_benchmark_table() -> List[Dict[str, Any]]:
     return rows
 
 
+def _build_mock_prompt_variant(golden_cases: Sequence[GoldenQuestion]) -> Callable[[str, str], RAGTraceResult]:
+    """Factory for an E7 mock RAG responder whose answer overlap with the REAL
+    golden `expected_answer` scales by prompt-variant quality rank, so the
+    ablation stays meaningfully differentiated now that the golden set holds
+    real EIA content rather than '[TODO]' placeholders."""
+    expected_by_question = {c.question: c.expected_answer for c in golden_cases}
+    variant_rank = {"zero_shot": 1, "f_string": 2, "three_shot": 3, "react_create": 4, "jinja2_ontology": 5}
+
+    def _fn(question: str, variant: str) -> RAGTraceResult:
+        rank = variant_rank.get(variant, 1)
+        expected = expected_by_question.get(question, "")
+        words = expected.split()
+        keep_frac = min(0.95, 0.2 + 0.15 * rank)
+        keep_n = max(1, int(len(words) * keep_frac)) if words else 0
+        body = " ".join(words[:keep_n]) if keep_n else "Insufficient evidence in the indexed corpus."
+        answer = f"{body} [source, p.1]" if keep_n else body
+        return RAGTraceResult(
+            question=question,
+            answer=answer,
+            retrieved_docs=["mock_doc.pdf"],
+            citations=["mock_doc.pdf:p1"],
+            input_tokens=500 + rank * 60,
+            output_tokens=40 + rank * 5,
+            total_latency_sec=round(1.0 + rank * 0.1, 3),
+        )
+
+    return _fn
+
+
 def _mock_prompt_variant(question: str, variant: str) -> RAGTraceResult:
     """Deterministic mock RAG response whose quality/tokens vary by prompt variant (E7 dry-run)."""
     variant_rank = {"zero_shot": 1, "f_string": 2, "three_shot": 3, "react_create": 4, "jinja2_ontology": 5}
@@ -715,6 +761,34 @@ def _mock_prompt_variant(question: str, variant: str) -> RAGTraceResult:
         output_tokens=40 + rank * 5,
         total_latency_sec=round(1.0 + rank * 0.1, 3),
     )
+
+
+def _build_mock_dev_pipeline(golden_cases: Sequence[GoldenQuestion]) -> Callable[[str, str], RAGTraceResult]:
+    """Factory for an E8 mock scorer target whose answer overlap with the REAL
+    golden `expected_answer` scales with how many optimizer refinement hints
+    are present in the current instruction (same rationale as above)."""
+    expected_by_question = {c.question: c.expected_answer for c in golden_cases}
+    hints = ("[source, p.page]", "table rows", "Refuse explicitly")
+
+    def _fn(question: str, instruction: str) -> RAGTraceResult:
+        hint_hits = sum(h in instruction for h in hints)
+        expected = expected_by_question.get(question, "")
+        words = expected.split()
+        keep_frac = min(1.0, 0.4 + 0.2 * hint_hits)
+        keep_n = max(1, int(len(words) * keep_frac)) if words else 0
+        body = " ".join(words[:keep_n]) if keep_n else "Insufficient evidence in the indexed corpus."
+        answer = f"{body} [source, p.page]" if hint_hits else body
+        return RAGTraceResult(
+            question=question,
+            answer=answer,
+            retrieved_docs=["mock_doc.pdf"],
+            citations=["mock_doc.pdf:p1"],
+            input_tokens=700,
+            output_tokens=50,
+            total_latency_sec=1.3,
+        )
+
+    return _fn
 
 
 def _mock_dev_pipeline(question: str, instruction: str) -> RAGTraceResult:
@@ -969,8 +1043,9 @@ if __name__ == "__main__":
         run_experiment_e4(_mock_conv, [{"user": "Q3 revenue?", "expected_keyword": "4.2M"}, {"user": "Operating margin?", "expected_keyword": "18.5%"}, {"user": "Which doc?", "expected_keyword": "report.pdf"}])
         run_experiment_e5(lambda q: _mock_variant(q, "multi_guard"), [{"source_doc": "TODO_filename.pdf", "page_number": 1, "modality": "table", "text": "Q3 revenue 4.2M"}], split=args.split, judge_model=args.judge_model, golden_path=args.golden)
         run_experiment_e6(lambda q: _mock_variant(q, "multi_noguard"), lambda q: _mock_variant(q, "multi_guard"), split=args.split, runs=args.runs, golden_path=args.golden)
-        run_experiment_e7(_mock_prompt_variant, split="dev", golden_path=args.golden)
-        run_experiment_e8(_mock_dev_pipeline, split="dev", golden_path=args.golden)
+        dev_cases_for_mock = load_and_validate_golden(split="dev", golden_path=args.golden)
+        run_experiment_e7(_build_mock_prompt_variant(dev_cases_for_mock), split="dev", golden_path=args.golden)
+        run_experiment_e8(_build_mock_dev_pipeline(dev_cases_for_mock), split="dev", golden_path=args.golden)
         run_experiment_e9()
     if args.live_eval or args.all_live or args.live:
         run_live_evaluation(

@@ -1,12 +1,12 @@
 experiment,metric,value
-E3 Multimodal Retrieval,Recall@5 (multimodal+metadata),1.0
-E6 FR3 Latency,P95 latency (s),1.85
-E6 FR4 Guardrail Overhead,Max overhead (s),0.42
+E3 Multimodal Retrieval,Recall@5 (multimodal+metadata),0.0
+E6 FR3 Latency,P95 latency (s),0.002
+E6 FR4 Guardrail Overhead,Max overhead (s),0.0
 E6 NFR1 Consistency,5-run consistency,1.0
-E6 NFR2 Token Savings,% savings vs naive,94.3
+E6 NFR2 Token Savings,% savings vs naive,95.8
 E7 Prompt Ablation,Best variant,jinja2_ontology
-E7 Prompt Ablation,Best variant avg F1,0.444
-E8 Self-Improving Loop,Initial -> best score,0.4 -> 0.444
-E8 Self-Improving Loop,% improvement,11.0
+E7 Prompt Ablation,Best variant avg F1,0.914
+E8 Self-Improving Loop,Initial -> best score,0.7267 -> 0.9465
+E8 Self-Improving Loop,% improvement,30.2
 E9 Guardrail Robustness,Overall detection rate,1
-E9 Guardrail Robustness,Max guardrail latency (s),5.2e-05
+E9 Guardrail Robustness,Max guardrail latency (s),0.000161

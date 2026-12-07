@@ -2,6 +2,7 @@
   "summary": {
     "model": "mock",
     "task_filter": "pii_redaction_compliance",
+    "prompt_version": "latest",
     "total_cases": 6,
     "input_schema_gate_cases": 1,
     "input_schema_gate_pass_rate": 1.0,
@@ -9,7 +10,7 @@
     "schema_validity_after_repair_rate": 1.0,
     "avg_task_metric_score": 1.0,
     "p50_latency_sec": 0.0,
-    "p95_latency_sec": 0.0001,
+    "p95_latency_sec": 0.0,
     "total_input_tokens": 6387,
     "total_output_tokens": 373,
     "estimated_cost_usd": 0.0
@@ -33,7 +34,7 @@
         "must_mask_types": true,
         "is_compliant": true
       },
-      "latency_sec": 8.7e-05,
+      "latency_sec": 4.7e-05,
       "input_tokens": 1288,
       "output_tokens": 90,
       "error": null
@@ -56,7 +57,7 @@
         "must_mask_types": true,
         "is_compliant": true
       },
-      "latency_sec": 4.1e-05,
+      "latency_sec": 2.6e-05,
       "input_tokens": 1272,
       "output_tokens": 47,
       "error": null
@@ -79,7 +80,7 @@
         "must_mask_types": true,
         "is_compliant": true
       },
-      "latency_sec": 4.8e-05,
+      "latency_sec": 2.7e-05,
       "input_tokens": 1275,
       "output_tokens": 79,
       "error": null
@@ -102,7 +103,7 @@
         "must_mask_types": true,
         "is_compliant": true
       },
-      "latency_sec": 4.2e-05,
+      "latency_sec": 2.8e-05,
       "input_tokens": 1279,
       "output_tokens": 89,
       "error": null
@@ -125,7 +126,7 @@
         "must_mask_types": true,
         "is_compliant": true
       },
-      "latency_sec": 4.1e-05,
+      "latency_sec": 2.3e-05,
       "input_tokens": 1273,
       "output_tokens": 68,
       "error": null

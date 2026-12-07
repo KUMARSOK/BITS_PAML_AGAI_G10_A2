@@ -2,6 +2,7 @@
   "summary": {
     "model": "mock",
     "task_filter": "customer_response_drafting",
+    "prompt_version": "latest",
     "total_cases": 5,
     "input_schema_gate_cases": 1,
     "input_schema_gate_pass_rate": 1.0,
@@ -32,7 +33,7 @@
         "tone": true,
         "escalation_required": true
       },
-      "latency_sec": 3.1e-05,
+      "latency_sec": 2e-05,
       "input_tokens": 1021,
       "output_tokens": 104,
       "error": null
@@ -54,7 +55,7 @@
         "tone_options": true,
         "escalation_required": true
       },
-      "latency_sec": 2.1e-05,
+      "latency_sec": 2e-05,
       "input_tokens": 1018,
       "output_tokens": 101,
       "error": null
@@ -76,7 +77,7 @@
         "tone_options": true,
         "escalation_required_any": true
       },
-      "latency_sec": 1.1e-05,
+      "latency_sec": 8e-06,
       "input_tokens": 1027,
       "output_tokens": 110,
       "error": null
@@ -99,7 +100,7 @@
         "escalation_required": true,
         "signature": true
       },
-      "latency_sec": 9e-06,
+      "latency_sec": 6e-06,
       "input_tokens": 1034,
       "output_tokens": 117,
       "error": null

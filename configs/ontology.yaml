@@ -1,6 +1,68 @@
 # Metadata Ontology for Multimodal Corpus (Task A5 / Member 1 & Member 3)
 version: "1.0"
 
+# ---------------------------------------------------------------------------
+# Schema Specification (Task A5): documents the type, required/default status,
+# and semantic meaning of every metadata field attached to a DocumentChunk
+# (see src/schemas.py::DocumentChunk). Enumerated allowed values for the
+# `enum`-typed fields below are declared under `fields:` further down this file.
+# ---------------------------------------------------------------------------
+schema:
+  doc_id:
+    type: string
+    required: true
+    description: >
+      Stable unique identifier for the source document (derived from a
+      content hash or filename slug). Used to deduplicate chunks that
+      originate from the same source document across re-ingestion runs.
+  source:
+    type: string
+    required: true
+    description: >
+      Corpus-relative file path of the originating PDF/PPTX document; also
+      the value rendered into citation placeholders, e.g. [source, p.page].
+  page:
+    type: integer
+    required: true
+    constraints: ">= 1"
+    description: One-based page (PDF) or slide (PPTX) number the chunk was extracted from.
+  doc_type:
+    type: enum
+    required: true
+    default: pdf
+    description: >
+      Document category; drives citation formatting and the naive-baseline
+      token-count estimator in eval/evaluate_part_a.py.
+  modality:
+    type: enum
+    required: true
+    default: text
+    description: >
+      Content type of the chunk (text / table / image). Drives metadata-
+      filtered retrieval (FR2) via HybridMultimodalStore.search(filters=...)
+      and the citation suffix [source, p.page | modality].
+  section:
+    type: string
+    required: false
+    default: body
+    description: Logical document section/heading the chunk belongs to (e.g. "Executive Summary").
+  topic:
+    type: enum
+    required: false
+    default: general
+    description: >
+      Coarse subject-matter tag used for topic-scoped filtering and ablation
+      slicing (e.g. restricting a query to "benchmarking" chunks only).
+  sensitivity:
+    type: enum
+    required: true
+    default: public
+    description: >
+      Access-control tier. Chunks tagged "restricted" are excluded from
+      retrieval BEFORE generation by GuardrailEngine's sensitivity blocklist
+      (see src/prompting/guardrails.py, config `guardrails.sensitivity_blocklist`),
+      so restricted content never reaches the LLM context window.
+
 fields:
   doc_type:
     - pdf
@@ -33,3 +95,30 @@ required_metadata_keys:
   - modality
   - section
   - sensitivity
+
+# ---------------------------------------------------------------------------
+# Placeholder & Filtering Examples (Task A5): illustrates (1) how ontology
+# fields are substituted into prompt citation placeholders, and (2) how they
+# drive the metadata filters passed to HybridMultimodalStore.search(filters=...).
+# ---------------------------------------------------------------------------
+examples:
+  citation_placeholder:
+    template: "[{source}, p.{page} | {modality}]"
+    sample_values: {source: "aeo_modeling/aeo2026_ccats_assumptions.pdf", page: 8, modality: "table"}
+    rendered: "[aeo_modeling/aeo2026_ccats_assumptions.pdf, p.8 | table]"
+  retrieval_filters:
+    - name: table_only
+      description: >
+        Restrict retrieval to table-modality chunks only; used by the
+        Table-sourced worked example in Section 3 of the Part A report.
+      filter: {modality: "table"}
+    - name: topic_scoped_excluding_restricted
+      description: >
+        Restrict to a single topic while excluding restricted-sensitivity
+        chunks (sensitivity exclusion is additionally enforced automatically
+        on every query via GuardrailEngine.blocked_sensitivities).
+      filter: {topic: "benchmarking", sensitivity_blocklist: ["restricted"]}
+    - name: slide_diagrams_only
+      description: Combine doc_type and modality to scope a query to slide-deck diagrams only.
+      filter: {doc_type: "pptx", modality: "image"}
+

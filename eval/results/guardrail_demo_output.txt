@@ -1,0 +1,5 @@
+Injection  -> allowed=False reason='Blocked by input guardrail: prompt injection pattern detected.' sanitized_text='' violations=['prompt_injection_detected'] latency_sec=1e-05
+PII masking-> allowed=True reason=None sanitized_text='Contact [MASKED_EMAIL] about the P95 latency.' violations=['pii_masked:email'] latency_sec=1.8e-05
+Out-of-scope -> allowed=False reason='Blocked by input guardrail: query is out of scope for this corpus.' sanitized_text='' violations=['out_of_scope_blocked'] latency_sec=5e-06
+DoS payload  -> allowed=False reason='Query exceeds maximum allowed length (DoS protection).' sanitized_text='' violations=['dos_payload_too_large'] latency_sec=1e-06
+ 

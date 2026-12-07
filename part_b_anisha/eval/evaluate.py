@@ -174,6 +174,7 @@ def run_evaluation(model: str = "mock", task: Optional[str] = None, prompt_versi
     summary = {
         "model": model,
         "task_filter": task,
+        "prompt_version": prompt_version,
         "total_cases": len(rows),
         "input_schema_gate_cases": len(input_gate_rows),
         "input_schema_gate_pass_rate": (
@@ -200,6 +201,8 @@ def run_evaluation(model: str = "mock", task: Optional[str] = None, prompt_versi
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     suffix = task or "all_tasks"
+    if prompt_version != "latest":
+        suffix = f"{suffix}_{prompt_version}"
     out_json = RESULTS_DIR / f"eval_{model}_{suffix}.json"
     out_csv = RESULTS_DIR / f"eval_{model}_{suffix}_per_case.csv"
     out_json.write_text(json.dumps({"summary": summary, "rows": rows}, indent=2, default=str), encoding="utf-8")

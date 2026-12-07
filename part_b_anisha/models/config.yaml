@@ -6,6 +6,11 @@
 # reproducible without any live inference endpoint; point base_url/api_key_env
 # at a real OpenAI-compatible server (Ollama, vLLM, text-generation-inference,
 # etc.) to run against real weights when available.
+#
+# Evaluation setup metadata (Day 12 requirement): every `openai_compatible`
+# provider below documents its parameter count, quantization level, serving
+# runtime/hardware, and the temperature/seed used for determinism. See
+# README.md "Evaluation Setup" for the full narrative.
 
 default_provider: mock
 
@@ -13,60 +18,106 @@ providers:
   mock:
     type: mock
     description: >
-      Deterministic, offline stub used for development, CI, and grading
-      without network access or local GPU inference. Produces schema-valid
-      JSON responses derived directly from the golden-set `expected` fields so
-      the harness, metrics, and repair-retry loop can be exercised end-to-end.
+      Deterministic, offline stub used for development, CI, and reproducible
+      grading without network access or local GPU inference. Produces
+      schema-valid JSON responses derived from input-text heuristics (never
+      from golden-set `expected` answers) so the harness, metrics, and
+      repair-retry loop can be exercised end-to-end.
     family: mock
+    model_size: n/a
+    quantization: n/a
+    provider_runtime: n/a (in-process Python stub)
+    hardware: n/a
     strip_think_tags: false
 
   qwen:
     type: openai_compatible
-    description: "Qwen 2.5 Instruct family (open-weight, Apache 2.0 license)."
+    description: >
+      Qwen 2.5 Instruct (open-weight, Apache 2.0 license). INFRASTRUCTURE
+      READY BUT NOT YET EXECUTED LIVE: Ollama is installed locally with
+      `qwen2.5:3b` already pulled (3.09B parameters, Q4_K_M 4-bit
+      quantization, ggml/llama.cpp runner, 32768-token context window) and
+      responds correctly to direct HTTP requests (verified via
+      `Invoke-WebRequest`). However, the organization's Zscaler network
+      security gateway intercepts and blocks ALL Python-originated HTTP
+      requests to any LLM endpoint -- including this local Ollama endpoint on
+      localhost -- returning HTTP 403, regardless of destination. This
+      affects every provider below, not only qwen. Re-run
+      `python part_b_anisha/eval/evaluate.py --model qwen --task <task>`
+      unchanged from a machine/network context where Zscaler is not
+      intercepting Python's outbound HTTP stack.
     family: qwen
-    model_name: qwen2.5:14b-instruct
+    model_size: 3.1B parameters
+    quantization: Q4_K_M (4-bit)
+    provider_runtime: Ollama (local, OpenAI-compatible /v1 API)
+    hardware: Local CPU inference (no dedicated GPU required for the 3B checkpoint)
+    model_name: qwen2.5:3b
+    model_name_env: QWEN_MODEL
     base_url_env: QWEN_BASE_URL
     base_url_default: http://localhost:11434/v1
     api_key_env: QWEN_API_KEY
     api_key_default: ollama
     temperature: 0.0
+    seed: 42
     max_output_tokens: 700
-    timeout_sec: 60
+    timeout_sec: 180
     strip_think_tags: false
 
   deepseek:
     type: openai_compatible
-    description: "DeepSeek-R1 distilled family (open-weight, MIT license); reasoning traces are wrapped in <think>...</think> and must be stripped."
+    description: >
+      DeepSeek-R1 Distill (open-weight, MIT license); reasoning traces are
+      wrapped in <think>...</think> and stripped before JSON parsing.
+      INFRASTRUCTURE READY BUT NOT YET EXECUTED LIVE: in addition to the
+      Zscaler Python-HTTP block described under `qwen` above, the model
+      weights themselves are not yet pulled (`ollama pull deepseek-r1:1.5b`
+      also failed to reach the Ollama registry from this session). Re-run
+      `python part_b_anisha/eval/evaluate.py --model deepseek --task <task>`
+      once both (a) the weights are pulled and (b) Python's outbound HTTP is
+      not intercepted by Zscaler.
     family: deepseek
-    model_name: deepseek-r1:14b
+    model_size: 1.5B parameters (planned; distilled Qwen backbone)
+    quantization: Q4_K_M (4-bit, planned)
+    provider_runtime: Ollama (local, OpenAI-compatible /v1 API) -- planned
+    hardware: Local CPU inference -- planned
+    model_name: deepseek-r1:1.5b
+    model_name_env: DEEPSEEK_MODEL
     base_url_env: DEEPSEEK_BASE_URL
     base_url_default: http://localhost:11434/v1
     api_key_env: DEEPSEEK_API_KEY
     api_key_default: ollama
     temperature: 0.0
-    max_output_tokens: 900
-    timeout_sec: 90
+    seed: 42
+    max_output_tokens: 1200
+    timeout_sec: 180
     strip_think_tags: true
 
   gpt_oss:
     type: openai_compatible
-    description: "OpenAI gpt-oss-20b (open-weight, Apache 2.0 license)."
+    description: >
+      OpenAI gpt-oss-20b (open-weight, Apache 2.0 license). INFRASTRUCTURE
+      READY BUT NOT YET EXECUTED LIVE for the same two reasons as deepseek
+      above (Zscaler Python-HTTP interception + weights not yet pulled).
     family: gpt_oss
+    model_size: 20B parameters (3.6B active, MoE; planned)
+    quantization: MXFP4 (native OpenAI release format, planned)
+    provider_runtime: Ollama (local, OpenAI-compatible /v1 API) -- planned
+    hardware: Local CPU/GPU inference -- planned (20B class typically benefits from GPU offload)
     model_name: gpt-oss:20b
+    model_name_env: GPT_OSS_MODEL
     base_url_env: GPT_OSS_BASE_URL
     base_url_default: http://localhost:11434/v1
     api_key_env: GPT_OSS_API_KEY
     api_key_default: ollama
     temperature: 0.0
-    max_output_tokens: 700
-    timeout_sec: 90
+    seed: 42
+    max_output_tokens: 1500
+    timeout_sec: 300
     strip_think_tags: false
 
-# Approximate per-1K-token cost estimates for local/self-hosted open-weight
-# inference, used only for the relative cost column in eval metrics (not a
-# billing API). Set to 0.0 for fully local/offline hardware.
 cost_per_1k_tokens_usd:
   mock: 0.0
   qwen: 0.0
   deepseek: 0.0
   gpt_oss: 0.0
+
